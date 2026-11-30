@@ -39,3 +39,14 @@ export function splitAllocation({ allocation, commitments, monthKey, totalSpent 
     overCommitted: committed > alloc && alloc > 0,
   };
 }
+
+/**
+ * What the Free to spend tile shows. When more has been spent than the free part, the tile reads 0 and says nothing is left: the overspend is shown
+ * once, where the budget row already says "X spent · Y over", not again here. `kind` is "over", "plain" (spend not known) or "left".
+ */
+export function freeTileView(split) {
+  const s = split || {};
+  if (Number(s.over) > 0) return { kind: "over", amount: 0, spent: s.spentFree, left: null };
+  if (s.spentFree == null) return { kind: "plain", amount: s.free, spent: null, left: null };
+  return { kind: "left", amount: s.free, spent: s.spentFree, left: s.leftFree };
+}
