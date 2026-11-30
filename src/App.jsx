@@ -238,6 +238,7 @@ import { readClipboardText, PASTE_BLOCKED_MESSAGE, PASTE_EMPTY_MESSAGE } from ".
 import { QUICK_FILTERS, matchesQuickFilter } from "./domain/transactions/quickFilters";
 import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
+import { smsDebitsForPayback, suggestPersonForSms, paybackFromSms } from "./domain/person/paybackSms";
 import { isPaidByOther, getPaidByPayable } from "./domain/person/paidBy";
 import { getEmiInstalmentDates } from "./domain/loans/emiInstalments";
 import { confirmMatchedWithBank, undoMatch, recordBankAmount, getMismatchDirection, getRecordsNowTotal, applyRecalculatedUpdate, getReviewCandidates } from "./domain/cards/reconciliation";
@@ -6568,6 +6569,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                             ["petty_cash","💵 Give petty cash",()=>chooseType("petty_cash")],
                             ["card_emi","🧾 Buy on card EMI",()=>{ chooseType("expense"); setExpensePaymentMode("emi"); setEmiSourceType("cc"); }],
                             ["pay_bill","📄 Pay a bill",()=>{ closeModal(); setTab("bills"); }],
+                            ["pay_back","↩️ Pay someone back",()=>{ const ex=safePrefill.extra; const am=Math.round((parseFloat(amount)||0)*100); closeModal(); setPaybackTarget({ personId:null, groupId:null, sms:(ex&&ex.importKey&&am>0)?{ id:ex.importKey, amountPaise:-am, date, accountId:accId, ref:ex.transactionRef||"", importKey:ex.importKey, desc:ex.bankNarration||"", upiId:ex.upiId||"", status:"new" }:null }); }],
                             ["lend","🤝 Lend money",()=>{ chooseType("expense"); setToast({ message:"Add the person under \"Who is this for?\", choose \"They owe me\", and tick \"This is a loan\".", icon:"🤝" }); }],
                           ].map(([v,lb,go])=>(
                             <button key={v} data-testid={`type-${v}`} onClick={go} style={{ minHeight:40,padding:"0 14px",borderRadius:20,border:`1px solid ${txnType===v?T.info:T.border}`,background:txnType===v?T.info+"22":"none",color:txnType===v?T.info:T.sub,fontWeight:700,fontSize:12,cursor:"pointer",fontFamily:"Inter,sans-serif" }}>{lb}</button>
@@ -16039,6 +16041,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "New navigation (Settings, off by default): the bottom bar becomes Today, Money, People and Plan. Money opens on your activity, with Accounts, Cards, Loans and Invest one tap away (those four ask for the PIN; Loans is a new list of what you owe and what you gave); Plan holds Bills, Budget, Goals, Events and Outlook. Every screen is the same one as before, only grouped; switch it off any time.",
             "Settings, tidied: five groups (You and your data, Money setup, Look and behaviour, Privacy and notifications, Help). On/off items are real switches and the whole row is the tap target. Notifications is one screen: Bill reminders, Weekly summary and the new Daily summary (what you spent today, at 9 pm, Android app, off by default). PIN, fingerprint and lock are one screen. If the phone will not allow notifications, Arth now says why and offers Open settings instead of doing nothing. The version shows once.",
             "Group statement, itemised: Statement for a group now opens on Group expenses, every expense and bill tagged to the group in the dates you choose, plus (a tick box) what the group's people bear in expenses tagged to them or to another group such as a common meter, in ONE statement with a tick-list. Each line is \"Vendor - Item - amount\" (bills are named by month, with the meter in brackets; for a family you are not part of, a bill that is entirely theirs shows the group name in brackets instead). For a family you are not part of the message has no names (except an expense that is one person's own, which reads \"Person - Vendor - Item - amount\"): a plain list per month, a Sum, the PTD total, then an optional By category section and your UPI line, with only the family's part of a shared bill counted. For your own flat, tick \"Put each person's name as a heading\" to get a \"Name - expenses\" block per person (and Only my part). Members, simple and Full statement are still there. A purchase split across groups now shows only the group's part (547 of a 1,150 bill, not 1,150), and a new tick box, Only what is still unpaid, leaves out settled entries and cuts part-paid ones to what is left. On the group page, Everything owed to me opens the statement for all time, unpaid only, group and members together, and shows the total of the entries listed next to the balance on the cards so any gap is visible. A new All button next to Group expenses lists everything owed by the group and each member in one statement, and adds whatever your cards say is owed but no entry explains as Other balance lines so the list reaches the card total. A bill whose payment is not tagged to the group is still listed while it is open, amounts tagged to a member item by item are listed, and tapping a search result now opens that entry (or bill) instead of the whole list. Transactions now shows a banner when expenses have no category (Sort them opens Select with those ticked), and Select mode has Select all shown and Select no-category buttons. A payment linked to a bill now carries the bill's group, split and amount to collect (Bills → Pay already did, but its collect amount could be reset when the app loaded), and Notifications lists past linked payments that are missing it, to review and fix. Choosing the bill to pay in the Add form now fills in who it is for (the group and the amount to collect, each person who owes) from the bill, so the form does not ask again; what you typed is never replaced. One look everywhere: the old amber and green colours and black text on the green accent are gone, the search screen, dropdowns and tick boxes follow the theme, the page font is Inter, Inter and Manrope now ship inside the app (they work offline, and the rupee sign no longer falls back to another font), and about 250 lines of unused code were removed. Add: the Paid by row is back: Me and the name of anyone holding petty cash you gave them show whenever you add an expense, and the Paid from their petty cash button shows on their row (a change on 22 Nov had hidden both until a payer was already chosen). When someone pays you more than they owe, the received form now calls the extra an excess held for them until you settle it, and returning it is called Settle (the person's Settle button and the Settle with sheet), not Pay back. The green Settle on a person's profile (what they owe you) no longer does nothing when what they owe is a they-owe-me-back tag: it opens Someone paid me back for that person. The red Settle on a person's profile now shows whenever you owe them something, even when the petty cash they hold covers it. Settling pays in money and leaves their petty cash as it is: what you paid back is now taken off what you owe before petty cash is used, so a payback is no longer mistaken for an overpayment.",
+            "Settle ties to the bank message: when you pay someone back, the red Settle sheet shows any bank message waiting in the bell that could be that payment; tap Use this and the amount, account, date and bank reference fill in and the message is used up. You can also type the bank reference (UTR); when the message arrives Arth recognises it as the same payment and offers Link to it instead of a second entry. A waiting debit for exactly what you owe one person says Paying back them? with Settle with them. Add, More now has Pay someone back, which asks whom. A settlement has no category and is never counted as spending.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",
             "Outlook, tidied: the repeated Budget and Payments links, the second Available cash and the third Buffer are gone; What changed since yesterday moved to Money, under net worth. Possible duplicate payments (same amount, dates within a week, same words in the name) are now reported in Notifications: tap it and Outlook shows only those pairs to check, with These are different. Nothing is deleted for you.",
             "Fingerprint unlock (Android app, Settings): touch the sensor instead of typing the PIN. Off by default; turning it on asks for your fingerprint once. The phone is asked up to 4 times, then only the PIN is left (at once if you choose the PIN). The lock-out after 5 wrong PINs is unchanged. Arth never stores the fingerprint; the phone keeps it.",
@@ -19384,6 +19387,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             );
             const acc=accounts.find(a=>String(a.id)===String(it.accountId)); const out=it.amountPaise<0; const hit=it.status==="match"?txns.find(t=>String(t.id)===String(it.matchId)):null;
             const draft=smsInbox.accept(it);
+            const owedMap=Object.fromEntries(Object.entries(settlements).map(([id,st])=>[id,Number(st?.iOweGross ?? st?.iOwe ?? 0)]).filter(([,v])=>v>0));
+            const sugId=suggestPersonForSms(it,owedMap); const sugName=sugId?(people.find(x=>String(x.id)===String(sugId))?.name||""):"";
             const openForm=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType(draft.type); setAddPrefill(draft.prefill); setShowAdd(true); onClose(); };
             return (
               <div key={it.id} data-testid="sms-item" data-status={it.status} style={{ background:T.info+"14",border:`1px solid ${T.info}33`,borderRadius:14,padding:"12px 14px",marginBottom:8 }}>
@@ -19394,9 +19399,11 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   </div>
                   <div style={{ color:out?T.danger:T.success,fontSize:14,fontWeight:900 }}>{sym}{fmt(Math.abs(it.amountPaise)/100)}</div>
                 </div>
-                {hit&&<div style={{ color:T.warn,fontSize:11,marginTop:6 }}>Looks like your entry “{hit.merchant||hit.desc||"entry"}” ({formatShortDate(hit.date)||hit.date}). Link it instead of adding a copy.</div>}
+                {hit&&<div data-testid="sms-hit-note" style={{ color:T.warn,fontSize:11,marginTop:6 }}>{hit.isPersonPayback?`You already recorded paying ${hit.merchant||"them"} back (${formatShortDate(hit.date)||hit.date}). Link it so this message is not counted twice.`:`Looks like your entry “${hit.merchant||hit.desc||"entry"}” (${formatShortDate(hit.date)||hit.date}). Link it instead of adding a copy.`}</div>}
+                {sugName&&<div data-testid="sms-settle-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Paying back {sugName}? You owe {sugName} {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
                 <div style={{ display:"flex",gap:6,marginTop:8,flexWrap:"wrap" }}>
                   {hit&&<button data-testid="sms-link" onClick={()=>{ setTxns(prev=>applyMerges(prev,[{ txnId:it.matchId,row:it.row }],{ batchId:genId() })); setToast({ message:"Linked to your entry" }); }} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Link to it</button>}
+                  {sugName&&<button data-testid="sms-settle" onClick={()=>{ setPaybackTarget({ personId:sugId, groupId:null, sms:it }); onClose(); }} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Settle with {sugName}</button>}
                   <button data-testid="sms-accept" onClick={openForm} style={{ background:hit?T.input:T.accent,border:hit?`1px solid ${T.border}`:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:hit?T.text:T.accentInk,fontFamily:"Inter,sans-serif" }}>{hit?"Add anyway":"Accept"}</button>
                   <button data-testid="sms-discard" onClick={()=>smsInbox.discard(it.id)} style={{ background:T.input,border:`1px solid ${T.border}`,borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.sub,fontFamily:"Inter,sans-serif" }}>Discard</button>
                 </div>
@@ -19768,7 +19775,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   // -- PAY BACK -----------------------------------------------------------------
   // Someone paid on my behalf and I now pay them back (domain/person/payback.js). Takes money out of the account I pick,
   // lowers what I owe them, and is not spending. Paying more than I owe is allowed: the extra shows as what they owe me.
-  const PaybackModal = ({ personId:initialPersonId, groupId, onClose }) => {
+  const PaybackModal = ({ personId:initialPersonId, groupId, sms:initialSms, onClose }) => {
     const grp = groupId ? groups.find(g=>g.id===groupId) : null;
     const candidates = grp ? (grp.members||[]).filter(id=>{ const pp=people.find(x=>x.id===id); return pp&&!pp.isMe; }) : [];
     const [personId,setPersonId] = useState(initialPersonId || candidates.find(id=>getGroupMemberIOwe(groupId,id)>0) || candidates[0] || null);
@@ -19781,12 +19788,19 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const pettyWith = (!groupId && personId) ? Number(settlements[personId]?.pettyGiven||0) : 0;
     const [amount,setAmount] = useState(owed>0 ? String(owed) : "");
     useEffect(()=>{ setAmount(owed>0 ? String(owed) : ""); },[personId]);
+    // The bank reference (UTR) of this payment, and the waiting bank message it was made from (domain/person/paybackSms.js).
+    const [ref,setRef] = useState("");
+    const [sms,setSms] = useState(null);
+    const applySms = it => { setSms(it); setAmount(String(Math.abs(it.amountPaise)/100)); if(fromAccounts.some(a=>String(a.id)===String(it.accountId))) setAccId(it.accountId); setDate(it.date||todayStr()); setRef(it.ref||""); };
+    useEffect(()=>{ if(initialSms) applySms(initialSms); },[]);
+    const waiting = smsDebitsForPayback(smsInbox.items,{ owed }).filter(i=>!sms||i.id!==sms.id).slice(0,3);
+    const owedPeople = (groupId||initialPersonId) ? [] : people.filter(x=>!x.isMe && Number(settlements[x.id]?.iOweGross ?? settlements[x.id]?.iOwe ?? 0)>0);
     const amt = parseFloat(amount)||0;
     const excess = amt>owed ? Math.round((amt-owed)*100)/100 : 0;
     const canSave = !!personId && !!accId && amt>0;
     const save = () => {
       if(!canSave) return;
-      setTxns(prev=>[buildPaybackTxn({ personId, personName:p?.name, groupId:groupId||null, fromAccId:accId, amount:amt, date:date||todayStr(), note, id:genId() }), ...prev]);
+      setTxns(prev=>[buildPaybackTxn({ personId, personName:p?.name, groupId:groupId||null, fromAccId:accId, amount:amt, date:date||todayStr(), note, id:genId(), transactionRef:ref, extra:sms?paybackFromSms(sms):{} }), ...prev]);
       setToast({ message:`${sym}${fmt(amt)} paid back to ${p?.name||"them"}`, icon:"✓" });
       onClose();
     };
@@ -19799,6 +19813,26 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           </div>
           <div style={{ color:T.sub,fontSize:11,marginBottom:14 }}>They paid for you and you are paying it back. This takes money out of the account you pick and lowers what you owe. It is not counted as spending again.</div>
           <div style={{ display:"flex",flexDirection:"column",gap:12 }}>
+            {waiting.length>0&&(
+              <div data-testid="payback-sms-card" style={{ background:T.accent+"12",border:`1px solid ${T.accent}55`,borderRadius:14,padding:"10px 12px" }}>
+                <div style={{ color:T.sub,fontSize:11,marginBottom:6 }}>{waiting.length>1?"Bank messages are waiting":"A bank message is waiting"} that could be this payment.</div>
+                {waiting.map(it=>{ const a=accounts.find(x=>String(x.id)===String(it.accountId)); return (
+                  <div key={it.id} style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginTop:4 }}>
+                    <div style={{ minWidth:0 }}><div style={{ color:T.text,fontSize:13,fontWeight:800 }}>{sym}{fmt(Math.abs(it.amountPaise)/100)} · {a?a.name:"Account not recognised"}</div><div style={{ color:T.sub,fontSize:11 }}>{formatShortDate(it.date)||it.date}{it.ref?` · ref …${String(it.ref).slice(-4)}`:""}</div></div>
+                    <button data-testid="payback-sms-use" onClick={()=>applySms(it)} style={{ background:T.accent,border:"none",borderRadius:12,padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif",whiteSpace:"nowrap" }}>Use this</button>
+                  </div>
+                ); })}
+              </div>
+            )}
+            {sms&&<div data-testid="payback-sms-used" style={{ color:T.success,fontSize:11,fontWeight:700 }}>Filled in from the bank message. Saving uses it up.</div>}
+            {owedPeople.length>0&&(
+              <div>
+                <span style={lbl}>Pay back</span>
+                <div style={{ display:"flex",gap:6,flexWrap:"wrap" }}>
+                  {owedPeople.map(x=><Chip key={x.id} color={T.accent} active={personId===x.id} onClick={()=>setPersonId(x.id)}>{x.name}</Chip>)}
+                </div>
+              </div>
+            )}
             {grp&&candidates.length>0&&(
               <div>
                 <span style={lbl}>Settle with</span>
@@ -19823,6 +19857,11 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             <div>
               <span style={lbl}>Date</span>
               <input style={inp} type="date" value={date} onChange={e=>setDate(e.target.value)}/>
+            </div>
+            <div>
+              <span style={lbl}>Bank reference (UTR), optional</span>
+              <input data-testid="payback-ref" style={inp} placeholder="12-digit UPI reference from the bank message" value={ref} onChange={e=>setRef(e.target.value)}/>
+              <div style={{ color:T.sub,fontSize:11,marginTop:4 }}>When the bank message arrives, Arth sees the same number and knows this payment is already recorded. Leave it empty for cash.</div>
             </div>
             <div>
               <span style={lbl}>Note (optional)</span>
@@ -21805,7 +21844,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         {editingBillerAccount&&<BillerAccountModal existing={editingBillerAccount} onClose={()=>setEditingBillerAccount(null)}/>}
         {attachExpensesFor&&<AttachExpensesModal ba={attachExpensesFor} onClose={()=>setAttachExpensesFor(null)}/>}
         {showAddYouOwe&&<AddYouOweModal personId={showAddYouOwe} onClose={()=>setShowAddYouOwe(null)}/>}
-        {paybackTarget&&<PaybackModal personId={paybackTarget.personId} groupId={paybackTarget.groupId} onClose={()=>setPaybackTarget(null)}/>}
+        {paybackTarget&&<PaybackModal personId={paybackTarget.personId} groupId={paybackTarget.groupId} sms={paybackTarget.sms||null} onClose={()=>setPaybackTarget(null)}/>}
         {viewingMembership&&<MembershipDetailModal membership={viewingMembership} onClose={()=>setViewingMembership(null)} onViewTransaction={(txnId)=>{ setViewingMembership(null); setTxnDetailId(txnId); }}/>}
         {showAddEvent&&<AddEventModal existing={editingEvent} onClose={()=>{ setShowAddEvent(false); setEditingEvent(null); }} T={T} inp={inp} lbl={lbl} people={people} setEvents={setEvents} EVENT_TYPES={EVENT_TYPES}/>}
         {showEventsList&&<EventsListModal onClose={()=>setShowEventsList(false)} T={T} sym={sym} fmt={fmt} events={events} txns={txns} formatShortDate={formatShortDate} setViewingEvent={setViewingEvent} setEditingEvent={setEditingEvent} setShowAddEvent={setShowAddEvent} EVENT_TYPES={EVENT_TYPES}/>}

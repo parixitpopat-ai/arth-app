@@ -17,9 +17,14 @@ const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
 export const isPersonPayback = t => Boolean(t && t.type === "transfer" && t.isPersonPayback === true && t.paidToPersonId);
 
-export function buildPaybackTxn({ personId, personName, groupId = null, fromAccId, amount, date, note = "", id, now = Date.now() }) {
+// transactionRef: the bank's reference for this payment (UTR), typed or taken from a bank message; digits and letters only. extra: the fields of a bank message
+// this payment was made from (see paybackSms.js), so the message is recognised as used.
+export function buildPaybackTxn({ personId, personName, groupId = null, fromAccId, amount, date, note = "", id, now = Date.now(), transactionRef = "", extra = {} }) {
   const who = String(personName || "").trim();
+  const ref = String(transactionRef || (extra && extra.transactionRef) || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
   return {
+    ...(extra || {}),
+    ...(ref ? { transactionRef: ref } : {}),
     id: id ?? now,
     type: "transfer",
     desc: `Paid back${who ? ` - ${who}` : ""}`,
