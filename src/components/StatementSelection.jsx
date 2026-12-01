@@ -15,6 +15,8 @@ export default function StatementSelection({ T, sym = "₹", fmt = n => Number(n
           <input data-testid={`${testPrefix}-check`} type="checkbox" checked={Boolean(isOn(l)) && l.due > 0.004} disabled={!(l.due > 0.004)} onChange={e => onToggle(l, e.target.checked)} style={{ marginTop: 3, width: 18, height: 18, accentColor: T.accent, flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ color: T.text, fontSize: 13, display: "block", wordBreak: "break-word" }}>{withNames && l.prefix ? `${l.prefix}: ` : ""}{l.title}</span>
+            {l.what && l.what.kind === "items" && <span data-testid={`${testPrefix}-what`} style={{ display: "block" }}>{l.what.items.map((w, k) => <span key={k} style={{ ...sub, display: "flex", justifyContent: "space-between", gap: 8 }}><span style={{ minWidth: 0 }}>{w.label}</span>{w.amount != null && l.paid <= 0.004 && <span style={{ whiteSpace: "nowrap" }}>{money(w.amount)}</span>}</span>)}</span>}
+            {l.what && (l.what.kind === "sub" || l.what.kind === "cat") && <span data-testid={`${testPrefix}-what`} style={{ ...sub, display: "block" }}>{l.what.text}</span>}
             {l.paid > 0.004 && <span style={sub}>{l.due > 0.004 ? `${money(l.paid)} already paid of ${money(l.amount)}` : "paid in full"}</span>}
             {l.paid <= 0.004 && l.due <= 0.004 && <span style={sub}>nothing due</span>}
           </span>

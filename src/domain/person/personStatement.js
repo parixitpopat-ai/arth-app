@@ -12,13 +12,14 @@
 import { billMonthTitle, meterNicknamer } from "../bills/billMonthTitle.js";
 import { getBillSplitSource } from "../bills/splitSource.js";
 import { getFinancialPositionBreakdown } from "./financialPosition.js";
+import { whatFor } from "../statements/whatFor.js";
 
 const P = n => Math.round((Number(n) || 0) * 100);
 const R = p => Math.round(p) / 100;
 const dateOf = b => String(b.billDate || b.createdDate || b.dueDate || "");
 const kindBase = k => String(k || "").replace(/^group-/, "");
 
-function chargeOf(t, personId, bills) {
+function chargeOf(t, personId, bills, lookups = {}) {
   if (!t || t.type !== "expense") return null;
   const map = { ...(t.splitPeople || {}), ...(t.people || {}) };
   const info = map[personId];
@@ -35,17 +36,19 @@ function chargeOf(t, personId, bills) {
   return { keys: [`txn:${t.id}`, ...(bill ? [`bill:${bill.id}`] : [])], kind: bill ? "bill" : "txn", sourceId: bill ? bill.id : t.id, billId: bill ? bill.id : null, txnId: t.id,
     date: bill ? dateOf(bill) || String(t.date || "") : String(t.date || ""), title: bill ? billMonthTitle(bill.name || bill.merchant ? bill : { ...bill, name: t.desc || "Bill" }) : (t.desc || t.merchant || "Expense"),
     billDate: bill ? dateOf(bill) : "", dueDate: bill ? String(bill.dueDate || "") : "", periodFrom: bill ? String(bill.billPeriodFrom || "") : "", periodTo: bill ? String(bill.billPeriodTo || "") : "",
-    billerAccountId: bill ? bill.billerAccountId || null : null, bill, amount, transferredTo, note: String(t.note || ""), txnDate: String(t.date || "") };
+    billerAccountId: bill ? bill.billerAccountId || null : null, bill, amount, transferredTo, note: String(t.note || ""), txnDate: String(t.date || ""),
+    what: bill ? null : whatFor(t, { personId, partAmount: R(amount), ...lookups }) };   // what it was for: items, else sub-category, else category (a bill has its own name)
 }
 
 /**
  * @param {{personId:string, txns:Array, bills:Array, from:string, to:string, nameOf?:(id:string)=>string, labelOf?:(charge:object)=>string}} args
  *   from/to are YYYY-MM-DD, inclusive. labelOf groups a charge into a section ("Electricity"); the default puts bills under "Bills" and the rest under "Own expenses".
  */
-export function buildPersonStatement({ personId, txns = [], bills = [], billerAccounts = [], from, to, nameOf = id => String(id), labelOf }) {
+export function buildPersonStatement({ personId, txns = [], bills = [], billerAccounts = [], from, to, nameOf = id => String(id), labelOf, subLabel, catName }) {
   const label = labelOf || (c => (c.billId ? "Bills" : "Own expenses"));
   const charges = [];
-  for (const t of txns) { const c = chargeOf(t, personId, bills); if (c) charges.push(c); }
+  const lookups = { ...(subLabel ? { subLabel } : {}), ...(catName ? { catName } : {}) };
+  for (const t of txns) { const c = chargeOf(t, personId, bills, lookups); if (c) charges.push(c); }
   for (const b of bills) {
     if (!b) continue;
     const src = getBillSplitSource(b, txns);
@@ -111,7 +114,7 @@ export function buildPersonStatement({ personId, txns = [], bills = [], billerAc
     let s = sections.find(x => x.label === name);
     if (!s) { s = { label: name, items: [], subtotal: 0 }; sections.push(s); }
     s.items.push({ id: c.sourceId, kind: c.kind, title: c.title, date: c.date, billDate: c.billDate, dueDate: c.dueDate, periodFrom: c.periodFrom, periodTo: c.periodTo, note: c.note,
-      amount: R(c.amount), paid: R(c.paid), moved: R(c.moved), movedTo: c.transferredTo, movedOn: c.movedOn, due: R(c.due), transferredFrom: /^Debt transferred from /.test(c.note) ? c.note.replace(/^Debt transferred from /, "") : null });
+      what: c.what || null, amount: R(c.amount), paid: R(c.paid), moved: R(c.moved), movedTo: c.transferredTo, movedOn: c.movedOn, due: R(c.due), transferredFrom: /^Debt transferred from /.test(c.note) ? c.note.replace(/^Debt transferred from /, "") : null });
     s.subtotal += c.amount;
   }
   sections.forEach(s => { s.subtotal = R(s.subtotal); });
@@ -134,8 +137,8 @@ export function buildPersonStatement({ personId, txns = [], bills = [], billerAc
  * A family: each member's statement, the sums, and the family payments not applied to any member (recorded under the group with no member linked).
  * @param {{memberIds:string[], groupId?:string}} args
  */
-export function buildFamilyStatement({ memberIds, groupId, txns = [], bills = [], billerAccounts = [], from, to, nameOf, labelOf }) {
-  const members = memberIds.map(id => buildPersonStatement({ personId: id, txns, bills, billerAccounts, from, to, nameOf, labelOf }));
+export function buildFamilyStatement({ memberIds, groupId, txns = [], bills = [], billerAccounts = [], from, to, nameOf, labelOf, subLabel, catName }) {
+  const members = memberIds.map(id => buildPersonStatement({ personId: id, txns, bills, billerAccounts, from, to, nameOf, labelOf, subLabel, catName }));
   const sum = k => R(members.reduce((s, m) => s + P(m[k]), 0));
   const unapplied = [];
   if (groupId != null) {

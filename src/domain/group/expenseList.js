@@ -11,6 +11,7 @@
 import { remainingShare } from "../shared/remainingShare.js";
 import { getBillSplitSource } from "../bills/splitSource.js";
 import { billMonthTitle, meterNicknamer } from "../bills/billMonthTitle.js";
+import { whatFor, mergeWhat, hideAmounts } from "../statements/whatFor.js";
 
 const P = n => Math.round((Number(n) || 0) * 100);
 const R = p => Math.round(p) / 100;
@@ -49,7 +50,7 @@ const dateOfBill = b => String(b.billDate || b.createdDate || b.dueDate || "").s
  * @returns {{items:Array<{key:string,kind:"expense"|"bill",id:any,date:string,title:string,total:number,payer:string,note:string,shares:Array<{personId:string,name:string,amount:number,remaining:number}>,memberTotal:number,due:number,groupAmount:number,yourShare:number|null}>,
  *           totals:{count:number,total:number,memberTotal:number,due:number}}}
  */
-export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, includePeople = false, groupName = "", groupNameOf = () => "", txns = [], bills = [], billerAccounts = [], from, to, nameOf = id => String(id) }) {
+export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, includePeople = false, groupName = "", groupNameOf = () => "", txns = [], bills = [], billerAccounts = [], from, to, nameOf = id => String(id), subLabel = () => "", catName = () => "" }) {
   const gid = String(groupId);
   const inRange = d => d && d >= from && d <= to;
   const members = new Set((memberIds || []).map(String));
@@ -152,6 +153,15 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
         due: R(shares.reduce((sum, x) => sum + P(x.remaining), 0)), groupAmount: 0, yourShare: null, parts: shares.map(x => ({ personId: x.personId, name: x.name, amount: x.amount, remaining: x.remaining })), categories: categorySplit({ catId: b.catId, catIds: b.catIds }, P(mine)) });
     }
   }
+  // What each part was for (items, else sub-category, else category): see domain/statements/whatFor.js. Bills carry their own name, so only expenses get one.
+  const txnById = new Map((txns || []).filter(Boolean).map(t => [String(t.id), t]));
+  for (const i of items) {
+    if (i.kind !== "expense" || !String(i.key).startsWith("txn:")) continue;
+    const t = txnById.get(String(i.id)); if (!t) continue;
+    for (const pt of i.parts) { const w = whatFor(t, { personId: pt.personId, partAmount: pt.amount, subLabel, catName }); if (w.kind !== "none") pt.what = w; }   // nothing known: the part stays as it was
+    const merged = mergeWhat(i.parts.map(pt => pt.what));
+    if (merged.kind !== "none") i.what = merged;
+  }
   // A group the person using Arth is NOT part of (a neighbour's family): the statement is the family's, so an item counts at what the family bears (its parts), and the
   // rest of a shared bill, which is the person's own, is not in it. `wholeTotal` keeps what the expense cost.
   if (meId == null) {
@@ -177,10 +187,10 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
 export function unpaidOnly(items) {
   const out = [];
   for (const i of items || []) {
-    const parts = (i.parts || []).filter(p => (Number(p.remaining) || 0) > 0.004).map(p => ({ ...p, amount: R(P(p.remaining)) }));
+    const parts = (i.parts || []).filter(p => (Number(p.remaining) || 0) > 0.004).map(p => ({ ...p, amount: R(P(p.remaining)), ...(p.what ? { what: P(p.remaining) !== P(p.amount) ? hideAmounts(p.what) : p.what } : {}) }));
     if (!parts.length) continue;
     const total = R(parts.reduce((s, p) => s + P(p.amount), 0));
-    out.push({ ...i, parts, total, wholeTotal: i.wholeTotal || i.total, categories: i.total > 0 && total !== i.total ? scaleCats(i.categories, total / i.total, total) : i.categories });
+    out.push({ ...i, ...(i.what ? { what: mergeWhat(parts.map(p => p.what)) } : {}), parts, total, wholeTotal: i.wholeTotal || i.total, categories: i.total > 0 && total !== i.total ? scaleCats(i.categories, total / i.total, total) : i.categories });
   }
   return out;
 }

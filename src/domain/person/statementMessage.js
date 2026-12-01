@@ -1,4 +1,5 @@
 // src/domain/person/statementMessage.js — the short text sent with a person's statement (WhatsApp, SMS). Pure. Built from a statement made by personStatement.js.
+import { whatLines, hideAmounts } from "../statements/whatFor.js";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "5 Aug" ("5 Aug 2026" with withYear); "" for a bad date. */
 export function shortDate(iso, withYear = false) {
@@ -69,7 +70,7 @@ export function statementLines(st, { prefix = "" } = {}) {
   const out = [];
   if (st.opening > 0.004) out.push({ key: `${st.personId}|opening`, title: "Brought forward", amount: st.opening, paid: 0, due: st.opening, ticked: true, prefix });
   for (const s of st.sections) for (const it of s.items) {
-    out.push({ key: `${st.personId}|${it.kind}:${it.id}`, title: it.transferredFrom ? `Transferred from ${it.transferredFrom}` : it.title, amount: it.amount, paid: it.paid, due: it.due, ticked: it.due > 0.004, prefix });
+    out.push({ key: `${st.personId}|${it.kind}:${it.id}`, title: it.transferredFrom ? `Transferred from ${it.transferredFrom}` : it.title, amount: it.amount, paid: it.paid, due: it.due, ticked: it.due > 0.004, prefix, what: it.what && it.paid > 0.004 ? hideAmounts(it.what) : (it.what || null) });
   }
   return out;
 }
@@ -81,10 +82,10 @@ export function familyLines(fam, nameOf) { return fam.members.flatMap(m => state
  * @param {{upiHandle?:string, withNames?:boolean}} o  withNames puts the member's name before each line (a family)
  * @returns {string} "" when nothing is ticked
  */
-export function buildSimpleMessage(lines, { upiHandle = "", withNames = false } = {}) {
+export function buildSimpleMessage(lines, { upiHandle = "", withNames = false, detail = "smart" } = {}) {
   const chosen = lines.filter(l => l.on && l.due > 0.004);
   if (!chosen.length) return "";
-  const out = chosen.map(l => `${withNames && l.prefix ? `${l.prefix}: ` : ""}${l.title} - ${plainAmount(l.due)}`);
+  const out = chosen.flatMap(l => { const w = detail === "vendor" ? { inline: "", under: [] } : whatLines(l.what, { plainAmount }); return [`${withNames && l.prefix ? `${l.prefix}: ` : ""}${l.title}${w.inline} - ${plainAmount(l.due)}`, ...w.under]; });
   const total = chosen.reduce((s, l) => s + P100(l.due), 0);
   out.push("", `Total = ${plainAmount(total / 100)}`);
   if (upiHandle) out.push(`Pay to: ${upiHandle}`);

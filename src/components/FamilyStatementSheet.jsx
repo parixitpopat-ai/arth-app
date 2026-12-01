@@ -6,6 +6,7 @@ import StatementPreview from "./StatementPreview";
 import { buildFamilyStatement } from "../domain/person/personStatement";
 import StatementSelection from "./StatementSelection";
 import { buildFamilyMessage, shortDate, familyLines, buildSimpleMessage } from "../domain/person/statementMessage";
+import { categoryLookups } from "../domain/statements/whatFor";
 import { buildGroupExpenseList, unpaidOnly, notItemised } from "../domain/group/expenseList";
 import { buildGroupExpenseMessage } from "../domain/group/expenseMessage";
 import { buildCategoryBreakup } from "../domain/group/categoryBreakup";
@@ -41,16 +42,18 @@ export default function FamilyStatementSheet({ T, sym = "₹", fmt = n => Number
   const [onlyMine, setOnlyMine] = useState(false);          // the message carries only the person using Arth's own parts
   const [withBreakup, setWithBreakup] = useState(true);   // the category break-up goes in the message too                // itemised expenses the person un-ticked            // "simple": Member: Item - amount lines you tick, then a total | "full": the family statement
   const [overrides, setOverrides] = useState({});
+  const [detail, setDetail] = useState("smart");   // "smart": say what each line was for (items, else sub-category, else category) | "vendor": the short message
+  const lk = useMemo(() => categoryLookups(cats), [cats]);
   const nameOf = id => (people.find(p => String(p.id) === String(id)) || {}).name || "someone";
   const labelOf = c => { const ba = billerAccounts.find(b => String(b.id) === String(c.billerAccountId)); return (ba && ba.type) || (c.billId ? "Bills" : "Own expenses"); };
   const inGroup = group.includeMe !== false && meId != null;   // false: a neighbour's family. The statement is theirs; there is no "my part"
   const memberIds = useMemo(() => (group.members || []).filter(id => String(id) !== String(meId) && id !== "__me__"), [group.members, meId]);
   const money = n => `${sym}${fmt(Math.abs(n))}`;
-  const fam = useMemo(() => (from && to && from <= to && memberIds.length ? buildFamilyStatement({ memberIds, groupId: group.id, txns, bills, billerAccounts, from, to, nameOf, labelOf }) : null), [memberIds, group.id, txns, bills, from, to, people, billerAccounts]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const fam = useMemo(() => (from && to && from <= to && memberIds.length ? buildFamilyStatement({ memberIds, groupId: group.id, txns, bills, billerAccounts, from, to, nameOf, labelOf, subLabel: lk.subLabel, catName: lk.catName }) : null), [memberIds, group.id, txns, bills, from, to, people, billerAccounts, lk]);   // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useMemo(() => (fam ? familyLines(fam, nameOf) : []), [fam]);   // eslint-disable-line react-hooks/exhaustive-deps
   const isOn = l => (l.key in overrides ? overrides[l.key] : l.ticked);
-  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, withNames: true });
-  const exAll = useMemo(() => (from && to && from <= to ? buildGroupExpenseList({ groupId: group.id, groupName: group.name, groupNameOf: gid => (groups.find(x => String(x.id) === String(gid)) || {}).name || "", memberIds, meId: inGroup ? meId : null, includePeople: withPeople, txns, bills, billerAccounts, from, to, nameOf }) : null), [memberIds, group.id, txns, bills, billerAccounts, from, to, people, withPeople]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, withNames: true, detail });
+  const exAll = useMemo(() => (from && to && from <= to ? buildGroupExpenseList({ groupId: group.id, groupName: group.name, groupNameOf: gid => (groups.find(x => String(x.id) === String(gid)) || {}).name || "", memberIds, meId: inGroup ? meId : null, includePeople: withPeople, txns, bills, billerAccounts, from, to, nameOf, subLabel: lk.subLabel, catName: lk.catName }) : null), [memberIds, group.id, txns, bills, billerAccounts, from, to, people, withPeople, lk]);   // eslint-disable-line react-hooks/exhaustive-deps
   const cardBalance = cardParts ? Math.round((Object.values(cardParts.byPerson || {}).reduce((a, v) => a + Number(v || 0), 0) + Number(cardParts.group || 0)) * 100) / 100 : null;
   const ex = useMemo(() => {
     if (!exAll || !onlyUnpaid) return exAll;
@@ -66,7 +69,7 @@ export default function FamilyStatementSheet({ T, sym = "₹", fmt = n => Number
     if (!onlyMine) return buildCategoryBreakup(on, cats);
     return buildCategoryBreakup(on.map(i => { const mine = (i.parts || []).filter(pt => pt.personId != null && String(pt.personId) === String(meId)).reduce((s, pt) => s + pt.amount, 0); if (!(mine > 0) || !(i.total > 0)) return null; const r = mine / i.total; return { ...i, categories: i.categories.map(c => ({ ...c, amount: Math.round(c.amount * r * 100) / 100 })) }; }).filter(Boolean), cats);
   }, [ex, exOff, cats, onlyMine]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const exMessage = ex ? buildGroupExpenseMessage(exItems, { onlyUnpaid, groupName: group.name, from, to, upiHandle, meId: inGroup ? meId : null, onlyPersonId: inGroup && onlyMine && showNames ? meId : null, showNames, breakup: withBreakup ? breakup : null }) : "";
+  const exMessage = ex ? buildGroupExpenseMessage(exItems, { onlyUnpaid, groupName: group.name, from, to, upiHandle, meId: inGroup ? meId : null, onlyPersonId: inGroup && onlyMine && showNames ? meId : null, showNames, breakup: withBreakup ? breakup : null, detail }) : "";
   const message = mode === "expenses" ? exMessage : !fam ? "" : mode === "simple" ? simpleMessage : buildFamilyMessage(fam, { groupName: group.name, nameOf, sym, fmt, upiHandle });
   const owed = fam ? fam.closing : 0;
   const choose = id => { setPreset(id); setFrom(P[id].from); setTo(P[id].to); setStatus(""); setOverrides({}); setExOff({}); };
@@ -83,6 +86,10 @@ export default function FamilyStatementSheet({ T, sym = "₹", fmt = n => Number
   const active = fam ? fam.members.filter(m => m.sections.length || m.payments.length || Math.abs(m.opening) > 0.004) : [];
 
   const shareBlock = (<>
+        <div data-testid="fam-detail" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+          <span style={sub}>Detail</span>
+          {[["smart", "Say what it was for"], ["vendor", "Vendor only"]].map(([v, lb]) => <button key={v} type="button" data-testid={`fam-detail-${v}`} aria-pressed={detail === v} onClick={() => setDetail(v)} style={{ minHeight: 36, padding: "0 12px", borderRadius: 18, border: `1px solid ${detail === v ? T.accent : T.border}`, background: detail === v ? T.accent + "22" : "none", color: detail === v ? T.accent : T.sub, fontWeight: 700, fontSize: 12, cursor: "pointer", fontFamily: "Inter,sans-serif" }}>{lb}</button>)}
+        </div>
         <div style={{ ...sub, marginTop: 12 }}>Message that will be shared</div>
           {!message && <div data-testid="fam-none-ticked" style={{ color: T.warn, fontSize: 13, margin: "4px 0 10px" }}>Tick at least one item to send.</div>}
           {message && <pre data-testid="fam-message" style={{ background: T.input, border: `1px solid ${T.border}`, borderRadius: 10, padding: 10, color: T.text, fontSize: 12, whiteSpace: "pre-wrap", margin: "4px 0 10px", fontFamily: "inherit" }}>{message}</pre>}
@@ -161,6 +168,8 @@ export default function FamilyStatementSheet({ T, sym = "₹", fmt = n => Number
                 <input data-testid="fam-exp-check" type="checkbox" checked={!exOff[i.key]} onChange={e => setExOff(o => ({ ...o, [i.key]: !e.target.checked }))} style={{ marginTop: 3 }} />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ color: T.text, fontSize: 13, fontWeight: 700, display: "block", wordBreak: "break-word" }}>{i.title}</span>
+                  {i.what && i.what.kind === "items" && <span data-testid="fam-exp-what" style={{ display: "block" }}>{i.what.items.map((w, k) => <span key={k} style={{ ...sub, display: "flex", justifyContent: "space-between", gap: 8 }}><span style={{ minWidth: 0 }}>{w.label}</span>{w.amount != null && <span style={{ whiteSpace: "nowrap" }}>{money(w.amount)}</span>}</span>)}</span>}
+                  {i.what && (i.what.kind === "sub" || i.what.kind === "cat") && <span data-testid="fam-exp-what" style={{ ...sub, display: "block" }}>{i.what.text}</span>}
                   <span style={sub}>{shortDate(i.date, true)} · {i.scope === "people" ? (i.fromGroup ? `for its people, tagged to ${i.fromGroup} · ` : "tagged to people, not the group · ") : ""}{i.kind === "bill" ? "bill, not paid yet" : `paid by ${i.payer}`}{i.wholeTotal && i.wholeTotal !== i.total ? ` · whole bill ${money(i.wholeTotal)}` : ""}{i.groupAmount > 0 && !i.shares.length ? ` · ${group.name}'s part ${money(i.groupAmount)}${onlyUnpaid && i.total < i.groupAmount - 0.004 ? `, ${money(i.total)} still owed` : ""}` : ""}</span>
                   {i.shares.length > 0 && <span style={{ ...sub, display: "block" }}>{i.shares.map(x => `${x.name} ${money(x.amount)}${x.remaining < 0.005 ? " ✓" : ""}`).join(" · ")}{i.yourShare ? ` · you ${money(i.yourShare)}` : ""}</span>}
                 </span>

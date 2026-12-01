@@ -9,6 +9,7 @@
 //   ...
 //   PTD total - 22047
 import { shortDate, plainAmount } from "../person/statementMessage.js";
+import { whatLines, mergeWhat } from "../statements/whatFor.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -16,10 +17,11 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
  *  @param {{meId?:any, onlyPersonId?:any, showNames?:boolean}} o  meId: the person using Arth is listed first; onlyPersonId: leave everyone else's parts out;
  *    showNames false: no names at all, just the month's lines "Item - amount" and the Sum (what is sent to a family the person is not part of)
  *  @returns {string} "" when nothing is ticked */
-export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiHandle = "", breakup = null, meId = null, onlyPersonId = null, showNames = true, onlyUnpaid = false } = {}) {
+export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiHandle = "", breakup = null, meId = null, onlyPersonId = null, showNames = true, onlyUnpaid = false, detail = "smart" } = {}) {
   const chosen = (items || []).filter(i => i.on && (onlyPersonId == null || (i.parts || []).some(pt => pt.personId != null && String(pt.personId) === String(onlyPersonId)))).slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.key).localeCompare(String(b.key)));
   if (!chosen.length) return "";
   const P = n => Math.round((Number(n) || 0) * 100);
+  const wl = w => (detail === "vendor" ? { inline: "", under: [] } : whatLines(w, { plainAmount }));   // what each line was for (items, sub-category, category); "vendor" keeps the short message
   const years = new Set(chosen.map(i => i.date.slice(0, 4)));
   const months = [];
   for (const i of chosen) { const k = i.date.slice(0, 7); let m = months[months.length - 1]; if (!m || m.key !== k) { m = { key: k, items: [] }; months.push(m); } m.items.push(i); }
@@ -29,7 +31,7 @@ export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiH
     const label = `${MONTHS[Number(m.key.slice(5, 7)) - 1]}${years.size > 1 ? ` ${m.key.slice(0, 4)}` : ""}`;
     if (!showNames) {   // one plain list for the month: no person, no heading
       const lines = [label]; let sum = 0;
-      for (const i of m.items) { lines.push(`${i.soloName ? `${i.soloName} - ` : ""}${i.title}${i.payer === "not paid yet" ? " (not paid yet)" : ""} - ${plainAmount(i.total)}`); sum += P(i.total); }   // a vendor expense that belongs to one person carries their name: "Person B - Vendor - amount"
+      for (const i of m.items) { const w = wl(mergeWhat((i.parts || []).filter(pt => onlyPersonId == null || (pt.personId != null && String(pt.personId) === String(onlyPersonId))).map(pt => pt.what))); lines.push(`${i.soloName ? `${i.soloName} - ` : ""}${i.title}${w.inline}${i.payer === "not paid yet" ? " (not paid yet)" : ""} - ${plainAmount(i.total)}`, ...w.under); sum += P(i.total); }   // a vendor expense that belongs to one person carries their name: "Person B - Vendor - amount"
       lines.push(`Sum - ${plainAmount(sum / 100)}`); blocks.push(lines); all += sum; continue;
     }
     const who = new Map();   // person key -> { name, lines, paise }
@@ -40,7 +42,7 @@ export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiH
         if (!(P(pt.amount) > 0)) continue;
         const k = pt.personId == null ? "__group__" : String(pt.personId);
         const g = who.get(k) || { name: pt.personId == null ? (groupName || "Group") : pt.name, isMe: meId != null && pt.personId != null && String(pt.personId) === String(meId), group: pt.personId == null, lines: [], paise: 0 };
-        g.lines.push(`${i.title}${i.payer === "not paid yet" ? " (not paid yet)" : ""} - ${plainAmount(pt.amount)}`); g.paise += P(pt.amount); who.set(k, g);
+        const w = wl(pt.what); g.lines.push(`${i.title}${w.inline}${i.payer === "not paid yet" ? " (not paid yet)" : ""} - ${plainAmount(pt.amount)}`, ...w.under); g.paise += P(pt.amount); who.set(k, g);
       }
     }
     const order = [...who.values()].sort((a, b) => (b.isMe - a.isMe) || (a.group - b.group) || a.name.localeCompare(b.name));

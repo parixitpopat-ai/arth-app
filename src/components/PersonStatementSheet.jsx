@@ -6,6 +6,7 @@ import StatementPreview from "./StatementPreview";
 import { buildPersonStatement, reconcileWithPosition } from "../domain/person/personStatement";
 import StatementSelection from "./StatementSelection";
 import { buildStatementMessage, statementLines, buildSimpleMessage } from "../domain/person/statementMessage";
+import { categoryLookups } from "../domain/statements/whatFor";
 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function presets(todayIso) {
@@ -19,7 +20,7 @@ function presets(todayIso) {
   };
 }
 
-export default function PersonStatementSheet({ T, sym = "₹", fmt = n => Number(n).toFixed(2), person, people = [], txns = [], bills = [], billerAccounts = [], upiHandle = "", meId, onClose }) {
+export default function PersonStatementSheet({ T, sym = "₹", fmt = n => Number(n).toFixed(2), person, people = [], txns = [], bills = [], billerAccounts = [], cats = [], upiHandle = "", meId, onClose }) {
   const today = useMemo(() => iso(new Date()), []);
   const P = useMemo(() => presets(today), [today]);
   const [preset, setPreset] = useState("fy");
@@ -30,11 +31,13 @@ export default function PersonStatementSheet({ T, sym = "₹", fmt = n => Number
   const nameOf = id => (people.find(p => String(p.id) === String(id)) || {}).name || "someone";
   const labelOf = c => { const ba = billerAccounts.find(b => String(b.id) === String(c.billerAccountId)); return (ba && ba.type) || (c.billId ? "Bills" : "Own expenses"); };
   const money = n => `${sym}${fmt(Math.abs(n))}`;
-  const st = useMemo(() => (from && to && from <= to ? buildPersonStatement({ personId: person.id, txns, bills, billerAccounts, from, to, nameOf, labelOf }) : null), [person.id, txns, bills, from, to, people, billerAccounts]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [detail, setDetail] = useState("smart");   // "smart": say what each line was for | "vendor": the short message
+  const lk = useMemo(() => categoryLookups(cats), [cats]);
+  const st = useMemo(() => (from && to && from <= to ? buildPersonStatement({ personId: person.id, txns, bills, billerAccounts, from, to, nameOf, labelOf, subLabel: lk.subLabel, catName: lk.catName }) : null), [person.id, txns, bills, from, to, people, billerAccounts, lk]);   // eslint-disable-line react-hooks/exhaustive-deps
   const recon = useMemo(() => (st && to >= today ? reconcileWithPosition(st, { txns, bills, meId }) : null), [st, to, today, txns, bills, meId]);
   const lines = useMemo(() => (st ? statementLines(st) : []), [st]);
   const isOn = l => (l.key in overrides ? overrides[l.key] : l.ticked);
-  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle });
+  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, detail });
   const message = !st ? "" : mode === "simple" ? simpleMessage : buildStatementMessage(st, { name: person.name, sym, fmt, upiHandle });
   const untied = st ? st.payments.some(p => p.applied.some(a => a.noBill)) : false;
   const choose = id => { setPreset(id); setFrom(P[id].from); setTo(P[id].to); setStatus(""); setOverrides({}); };
@@ -77,6 +80,10 @@ export default function PersonStatementSheet({ T, sym = "₹", fmt = n => Number
           </StatementPreview>
         )}
         {st && <>
+          <div data-testid="ps-detail" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
+            <span style={sub}>Detail</span>
+            {[["smart", "Say what it was for"], ["vendor", "Vendor only"]].map(([v, lb]) => <button key={v} type="button" data-testid={`ps-detail-${v}`} aria-pressed={detail === v} onClick={() => setDetail(v)} style={{ minHeight: 36, padding: "0 12px", borderRadius: 18, border: `1px solid ${detail === v ? T.accent : T.border}`, background: detail === v ? T.accent + "22" : "none", color: detail === v ? T.accent : T.sub, fontWeight: 700, fontSize: 12, cursor: "pointer", fontFamily: "Inter,sans-serif" }}>{lb}</button>)}
+          </div>
           <div style={{ ...sub, marginTop: 12 }}>Message that will be shared</div>
           {!message && <div data-testid="stmt-none-ticked" style={{ color: T.warn, fontSize: 13, margin: "4px 0 10px" }}>Tick at least one item to send.</div>}
           {message && <pre data-testid="stmt-message" style={{ background: T.input, border: `1px solid ${T.border}`, borderRadius: 10, padding: 10, color: T.text, fontSize: 12, whiteSpace: "pre-wrap", margin: "4px 0 10px", fontFamily: "inherit" }}>{message}</pre>}
