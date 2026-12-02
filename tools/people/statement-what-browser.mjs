@@ -23,7 +23,7 @@ await ctx.addInitScript(([d4, d3, d2, d1]) => { if (localStorage.getItem("__init
     { id: "t2", type: "expense", merchant: "Blinkit", desc: "Blinkit", date: d3, amount: 260, accId: "b1", groupId: "nb", catId: "groceries", catIds: ["groceries"], subId: "g4", subIds: ["g4"], people: { x: owes(260) } },
     { id: "t3", type: "expense", merchant: "Amazon", desc: "Amazon", date: d2, amount: 678, accId: "b1", groupId: "nb", catId: "shopping", catIds: ["shopping"], people: { x: owes(678) } },
     { id: "t4", type: "expense", merchant: "Cash to vendor", desc: "Cash to vendor", date: d1, amount: 300, accId: "b1", groupId: "nb", people: { x: owes(300) } }]);
-  localStorage.setItem("arth_master_user_setup_complete", "true"); }, [day(4), day(3), day(2), day(1)]);
+  localStorage.setItem("arth_master_user_setup_complete", "true"); }, ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]);
 const p = await ctx.newPage(); const errors = []; p.on("pageerror", e => errors.push(String(e)));
 const T = id => p.getByTestId(id);
 const unlock = async () => { for (let i = 0; i < 2; i++) if (await p.getByRole("button", { name: "1", exact: true }).count()) { for (let k = 0; k < 4; k++) { await p.getByRole("button", { name: "1", exact: true }).click(); await p.waitForTimeout(100); } await p.waitForTimeout(500); } };
@@ -35,15 +35,15 @@ await p.getByText(/Groups/).first().dispatchEvent("click"); await p.waitForTimeo
 await p.getByText("Neighbours", { exact: true }).first().dispatchEvent("click"); await p.waitForTimeout(800);
 await T("group-statement").scrollIntoViewIfNeeded().catch(() => {}); await T("group-statement").dispatchEvent("click"); await p.waitForTimeout(800);
 const onscreen = (await T("fam-exp-line").allInnerTexts()).map(x => x.replace(/\s+/g, " "));
-rec("G1 on screen, the Blinkit line lists Xena's three items with amounts, not the Soap", onscreen.some(l => /Blinkit/.test(l) && /Milk 1 L ₹70/.test(l) && /Bread ₹45/.test(l) && /Paneer ₹110/.test(l) && !/Soap/.test(l)), onscreen[0]);
-rec("G2 the other lines say Groceries › Dairy, then the category (Lifestyle), and the cash one says nothing extra", onscreen.some(l => /Blinkit[^]*Groceries › Dairy/.test(l)) && onscreen.some(l => /Amazon[^]*Lifestyle/.test(l)) && onscreen.some(l => /Cash to vendor/.test(l) && !/Groceries|Lifestyle/.test(l)), onscreen.slice(1));
+rec("G1 on screen, the first entry leads with Xena's three items and their amounts (not the Soap); the vendor is the small grey line", onscreen.some(l => /^Milk 1 L ₹70 Bread ₹45 Paneer ₹110 Blinkit/.test(l) && !/Soap/.test(l)), onscreen[0]);
+rec("G2 the others lead with the sub-category, then the category (Lifestyle), and the cash one keeps its vendor name", onscreen.some(l => /^Groceries › Dairy Blinkit/.test(l)) && onscreen.some(l => /^Lifestyle Amazon/.test(l)) && onscreen.some(l => /^Cash to vendor/.test(l) && !/Groceries|Lifestyle/.test(l)), onscreen.slice(1));
 const msg = await T("fam-message").innerText();
-rec("G3 the message lists the items under the Blinkit line, with the sub-category and category in brackets", /Blinkit - 225\n\s*Milk 1 L - 70\n\s*Bread - 45\n\s*Paneer - 110/.test(msg) && /Blinkit \(Groceries › Dairy\) - 260/.test(msg) && /Amazon \(Lifestyle\) - 678/.test(msg) && /Cash to vendor - 300/.test(msg), msg);
+rec("G3 the message has one line per item with its amount, then the sub-category, the category, and the vendor only for the entry with nothing else, with no Blinkit or Amazon", /Xena - Milk 1 L - 70\nXena - Bread - 45\nXena - Paneer - 110\nXena - Groceries › Dairy - 260\nXena - Lifestyle - 678\nXena - Cash to vendor - 300/.test(msg) && !/Blinkit|Amazon|Soap/.test(msg.split("By category")[0]), msg);
 await T("fam-detail-vendor").click(); await p.waitForTimeout(300);
 const short = await T("fam-message").innerText();
 rec("G4 'Vendor only' gives the short message: no items or categories on the lines (the separate By category box is unchanged)", !/Milk|Dairy|Lifestyle/.test(short.split("By category")[0]) && /Blinkit - 225/.test(short), short);
 await T("fam-detail-smart").click(); await p.waitForTimeout(300);
-rec("G5 switching back restores the detail", /Milk 1 L - 70/.test(await T("fam-message").innerText()), {});
+rec("G5 switching back restores the detail", /Xena - Milk 1 L - 70/.test(await T("fam-message").innerText()), {});
 // ---- a person's statement
 await home();
 await p.getByText(/^people$/i).last().dispatchEvent("click"); await p.waitForTimeout(900);
@@ -52,9 +52,9 @@ await p.getByText(/EXISTING CAPABILITIES/).first().dispatchEvent("click").catch(
 await T("person-statement-share").scrollIntoViewIfNeeded().catch(() => {}); await T("person-statement-share").dispatchEvent("click"); await p.waitForTimeout(800);
 await T("stmt-preset-all").click().catch(() => {}); await p.waitForTimeout(500);
 const lines = (await T("sel-line").allInnerTexts()).map(x => x.replace(/\s+/g, " "));
-rec("P1 Xena's tick-list says what each line was for", lines.some(l => /Blinkit[^]*Milk 1 L ₹70[^]*Paneer ₹110/.test(l) && !/Soap/.test(l)) && lines.some(l => /Groceries › Dairy/.test(l)) && lines.some(l => /Lifestyle/.test(l)), lines);
+rec("P1 Xena's tick-list says what each line was for", lines.some(l => /^Milk 1 L ₹70 Bread ₹45 Paneer ₹110 Blinkit/.test(l) && !/Soap/.test(l)) && lines.some(l => /^Groceries › Dairy Blinkit/.test(l)) && lines.some(l => /^Lifestyle Amazon/.test(l)), lines);
 const pm = await T("stmt-message").innerText();
-rec("P2 her message has the items under the line, the sub-category and category inline, and the right total (₹1,463)", /Blinkit - 225\n\s*Milk 1 L - 70/.test(pm) && /Blinkit \(Groceries › Dairy\) - 260/.test(pm) && /Total = 1463/.test(pm), pm);
+rec("P2 her message has one line per item, then the sub-category, category and the vendor-only entry, and the right total (₹1,463)", /Milk 1 L - 70\nBread - 45\nPaneer - 110\nGroceries › Dairy - 260\nLifestyle - 678\nCash to vendor - 300/.test(pm) && /Total = 1463/.test(pm), pm);
 await T("ps-detail-vendor").click(); await p.waitForTimeout(300);
 rec("P3 'Vendor only' gives the short message with the same total", !/Milk|Dairy/.test(await T("stmt-message").innerText()) && /Total = 1463/.test(await T("stmt-message").innerText()), {});
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));

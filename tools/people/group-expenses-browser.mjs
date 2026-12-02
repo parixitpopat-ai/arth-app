@@ -21,7 +21,7 @@ await ctx.addInitScript(([d3, d2, d1]) => { if (localStorage.getItem("__init")) 
     { id: "n1", type: "expense", desc: "Neighbour electricity", date: d3, amount: 9000, accId: "b1", groupId: "nb", people: { x: owes(3000), y: owes(3000) } },
     { id: "n2", type: "expense", desc: "Coffee for them", date: d2, amount: 678, accId: "b1", groupId: "nb" },
     { id: "t4", type: "expense", desc: "K Auto", date: d2, amount: 500, accId: "b1", people: { r: owes(500) } }]);
-  localStorage.setItem("arth_master_user_setup_complete", "true"); }, [day(3), day(2), day(1)]);
+  localStorage.setItem("arth_master_user_setup_complete", "true"); }, ["2026-11-03", "2026-11-04", "2026-11-05"]);
 const p = await ctx.newPage(); const errors = []; p.on("pageerror", e => errors.push(String(e)));
 const T = id => p.getByTestId(id); const body = async () => ((await T("family-statement-sheet").count()) ? await T("family-statement-sheet").innerText() : await p.locator("body").innerText()).replace(/\s+/g, " ");
 await p.goto(APP); await p.waitForTimeout(1200);
@@ -36,13 +36,13 @@ await T("fam-only-unpaid").uncheck(); await p.waitForTimeout(400);   // the chec
 rec("G2 one statement lists the group's three (Electricity, Party snacks, the unpaid Internet bill) AND Raj's K Auto that is tagged to him, not the group; not the untagged one", (await T("fam-exp-line").count()) === 4 && /K Auto[^]*tagged to people, not the group/.test(await body()) && /Electricity/.test(await body()) && /Party snacks/.test(await body()) && /Internet/.test(await body()) && !/Not the flat/.test(await body()), await T("fam-exp-line").count());
 rec("G3 the total is ₹5,600 (3,000 + 1,200 + 900 + Raj's 500) and ₹2,100 is still to be paid (Raj 1,000 + 300 + 500, Mangal 300)", /₹5,600/.test(await T("fam-exp-total").innerText()) && /₹2,100/.test(await T("fam-exp-due").innerText()), [await T("fam-exp-total").innerText(), await T("fam-exp-due").innerText()]);
 rec("G4 Electricity shows each member's share and that Mangal has paid", /Raj ₹1,000 · Mangal ₹1,000 ✓ · you ₹1,000/.test(await body()), (await body()).match(/Raj ₹1,000[^₹]*₹[\d,]+[^₹]*₹[\d,]+/)?.[0]);
-rec("G5 an expense tagged to the whole group (no member split) is listed with its total and paid-by, and no shares line", /Party snacks( Food & Dining)? \d+ \w+ 2026 · paid by you ₹1,200/.test(await body()), (await body()).match(/Party snacks.{0,70}/)?.[0]);
+rec("G5 an expense tagged to the whole group (no member split) is listed with its total and paid-by, and no shares line", /Party snacks · \d+ \w+ 2026 · paid by you ₹1,200/.test(await body()), (await body()).match(/Party snacks.{0,70}/)?.[0]);
 rec("C1 a By category box lists the categories with their totals and shares (Utilities 3,000 · 58.8%, Food 1,200, No category 900 for the unpaid bill)", (await T("fam-breakup").count()) === 1 && (await T("fam-cat-row").count()) >= 3 && /Utilities · 53\.6%.*₹3,000/.test(await T("fam-breakup").innerText().then(x => x.replace(/\s+/g, " "))) , (await T("fam-breakup").innerText()).replace(/\s+/g, " ").slice(0, 200));
 await T("fam-cat-row").first().locator("summary").click(); await p.waitForTimeout(300);
 rec("C2 opening a category shows the entries behind it", /Electricity/.test(await T("fam-cat-row").first().innerText()), {});
 const msg = await T("fam-message").innerText();
 rec("C3 the message carries a By category section", /By category:\nUtilities - 3000 \(53\.6%\)/.test(msg) && /Food & Dining - 1200/.test(msg), msg.split("By category:")[1]?.slice(0, 120));
-rec("G6 the message is month by month with one 'Name - expenses' block per person holding only their part (Electricity: Raj 1000, Mangal 1000, Me 1000), the group's own items under Flat", /Me - expenses\n[^]*Electricity( \(Utilities\))? - 1000/.test(msg) && /Raj - expenses\n[^]*Electricity( \(Utilities\))? - 1000/.test(msg) && /Flat - expenses\nParty snacks \(Food & Dining\) - 1200/.test(msg) && /Internet.* - 300/.test(msg) && /November total - 5600/.test(msg) && /Raj - expenses\n[^]*K Auto - 500/.test(msg) && /Pay to: sample@upi/.test(msg), msg);
+rec("G6 the message is month by month with one 'Name - expenses' block per person holding only their part (Electricity: Raj 1000, Mangal 1000, Me 1000), the group's own items under Flat", /Me - expenses\n[^]*(Electricity|Utilities) - 1000/.test(msg) && /Raj - expenses\n[^]*(Electricity|Utilities) - 1000/.test(msg) && /Flat - expenses\nFood & Dining - 1200/.test(msg) && /Internet.* - 300/.test(msg) && /November total - 5600/.test(msg) && /Raj - expenses\n[^]*K Auto - 500/.test(msg) && /Pay to: sample@upi/.test(msg), msg);
 await T("fam-exp-check").nth(1).uncheck(); await p.waitForTimeout(300);
 const msg2 = await T("fam-message").innerText();
 rec("G6b the button shares the expenses (it does not ask for the members' balance)", /Share these expenses/.test(await T("fam-share").innerText()), await T("fam-share").innerText());

@@ -157,7 +157,7 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
   const txnById = new Map((txns || []).filter(Boolean).map(t => [String(t.id), t]));
   for (const i of items) {
     if (i.kind !== "expense" || !String(i.key).startsWith("txn:")) continue;
-    const t = txnById.get(String(i.id)); if (!t) continue;
+    const t = txnById.get(String(i.id)); if (!t || i.isBill) continue;   // a bill keeps its own name: nothing is added
     for (const pt of i.parts) { const w = whatFor(t, { personId: pt.personId, partAmount: pt.amount, subLabel, catName }); if (w.kind !== "none") pt.what = w; }   // nothing known: the part stays as it was
     const merged = mergeWhat(i.parts.map(pt => pt.what));
     if (merged.kind !== "none") i.what = merged;

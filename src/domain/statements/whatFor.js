@@ -1,23 +1,24 @@
 // src/domain/statements/whatFor.js — what a statement line was FOR, so a person who is asked for money remembers it ("Blinkit" alone says little).
-// Pure; reads only. The rule, per line:
-//   1  the expense has items: list them (a person is shown only THEIR items when items were given to people; else all of them);
+// Pure; reads only. The rule, per entry (the vendor is left out whenever 1, 2 or 3 applies):
+//   1  items that belong to the person: one line per item with its amount. They are the person's when items were GIVEN to them on the expense, or when the whole
+//      expense is theirs. An equal split of a shared shop does not say which items are whose, so no items are listed then;
 //   2  no items: the sub-category ("Groceries › Dairy");
 //   3  no sub-category: the category ("Home & Kitchen");
-//   4  nothing known: kind "none" (the line stays as it was).
-// An item shows its amount only when the shown amounts add up to the person's part (to the paisa); otherwise just its name, so a half-share is never made to look
-// like the whole price. Charges (delivery, GST…) are one extra item "Charges".
+//   4  nothing known: kind "none" (the line keeps its vendor/title, as before).
+// The item lines add up to the person's part: a gap (charges, rounding) is one extra line "Charges and rounding". Items with no price are listed by name only.
 import { linePaise, isCharge } from "../transactions/chargeShare.js";
 
 const P = n => Math.round((Number(n) || 0) * 100);
 const R = p => Math.round(p) / 100;
 const uniq = a => [...new Set(a.filter(Boolean))];
 
-/** @returns {{label:string, paise:number}[]} the items this person has on the expense, [] when none can be told. */
+/** @returns {{items:{label:string, paise:number}[], explicit:boolean}} the items this person has on the expense; `explicit` when they were given to the person. */
 export function itemsOf(t, personId = null) {
-  if (!t) return [];
+  if (!t) return { items: [], explicit: false };
   const lines = Array.isArray(t.lineItems) ? t.lineItems : [];
   const byId = new Map(lines.map(l => [l && l.id, l]));
   const rows = Array.isArray(t.allocations) ? t.allocations : [];
+  const handedOut = rows.some(r => r && Array.isArray(r.items) && r.items.length);
   if (personId != null) {
     const mine = rows.filter(r => r && String(r.targetId) === String(personId) && Array.isArray(r.items) && r.items.length);
     if (mine.length) {
@@ -26,32 +27,43 @@ export function itemsOf(t, personId = null) {
         for (const i of r.items) {
           const src = i && i.sourceItemId != null ? byId.get(i.sourceItemId) : null;
           const label = String((i && i.label) || (src && src.label) || "").trim();
-          const paise = P(i && i.amount);
-          if (label && paise > 0) out.push({ label, paise });
+          if (!label) continue;
+          const qty = Number(i && i.qty), unit = src && Number(src.qty) > 0 ? Number(src.unitPrice) || 0 : src ? Number(src.amount) || 0 : 0;
+          out.push({ label, paise: P(i && i.amount) || (qty > 0 && unit > 0 ? Math.round(qty * unit * 100) : 0) });
         }
         if (Number(r.chargeAmount) > 0) out.push({ label: "Charges", paise: P(r.chargeAmount) });
       }
-      return out;
+      return { items: out, explicit: true };
     }
-    if (rows.some(r => r && Array.isArray(r.items) && r.items.length)) return [];   // items were handed out, none to this person: do not show anyone else's
+    if (handedOut) return { items: [], explicit: true };   // items were given to others, none to this person: never show someone else's
   }
-  const items = lines.filter(l => l && !isCharge(l) && String(l.label || "").trim()).map(l => ({ label: String(l.label).trim(), paise: linePaise(l) })).filter(x => x.paise > 0);
+  const items = lines.filter(l => l && !isCharge(l) && String(l.label || "").trim()).map(l => ({ label: String(l.label).trim(), paise: linePaise(l) }));
   const charges = lines.filter(l => l && isCharge(l)).reduce((s, l) => s + linePaise(l), 0);
   if (items.length && charges > 0) items.push({ label: "Charges", paise: charges });
-  return items;
+  return { items, explicit: false };
 }
 
 /**
  * @param {object} t the expense
  * @param {{personId?:any, partAmount?:number|null, subLabel?:(subId:any,catId:any)=>string, catName?:(catId:any)=>string}} o
- * @returns {{kind:"items"|"sub"|"cat"|"none", items:{label:string, amount:number|null}[], text:string}}
+ * @returns {{kind:"items"|"sub"|"cat"|"text"|"none", items:{label:string, amount:number|null}[], text:string}}
  */
 export function whatFor(t, { personId = null, partAmount = null, subLabel = () => "", catName = () => "" } = {}) {
-  const items = itemsOf(t, personId);
+  const { items, explicit } = itemsOf(t, personId);
   if (items.length) {
-    const sum = items.reduce((s, x) => s + x.paise, 0);
-    const show = partAmount == null || Math.abs(sum - P(partAmount)) <= 1;
-    return { kind: "items", items: items.map(x => ({ label: x.label, amount: show ? R(x.paise) : null })), text: items.map(x => x.label).join(", ") };
+    const part = partAmount == null ? null : P(partAmount);
+    const whole = part == null || Math.abs(part - P(t && t.amount)) <= 1;
+    if (explicit || whole) {
+      const names = { kind: "items", items: items.map(x => ({ label: x.label, amount: null })), text: items.map(x => x.label).join(", ") };
+      if (items.some(x => !(x.paise > 0))) return names;                      // an item with no price: names only
+      const sum = items.reduce((s, x) => s + x.paise, 0);
+      if (part == null || Math.abs(sum - part) <= 1) return { kind: "items", items: items.map(x => ({ label: x.label, amount: R(x.paise) })), text: names.text };
+      if (part > sum) {                                                        // the gap is charges or rounding: one line, so the lines add up to the part
+        const out = items.map(x => ({ ...x })), gap = part - sum, ch = out.find(x => x.label === "Charges");
+        if (ch) { ch.paise += gap; ch.label = "Charges and rounding"; } else out.push({ label: "Charges and rounding", paise: gap });
+        return { kind: "items", items: out.map(x => ({ label: x.label, amount: R(x.paise) })), text: out.map(x => x.label).join(", ") };
+      }
+    }
   }
   const subs = uniq((Array.isArray(t && t.subIds) && t.subIds.length ? t.subIds : [t && t.subId]).filter(Boolean).map(id => subLabel(id, t.catId)));
   if (subs.length) return { kind: "sub", items: [], text: subs.join(", ") };
@@ -60,24 +72,28 @@ export function whatFor(t, { personId = null, partAmount = null, subLabel = () =
   return { kind: "none", items: [], text: "" };
 }
 
-/** Several people's parts of one entry as one description: all their items together; else the first text there is. */
+/** Several people's parts of one entry as one description: all their items when every part has items; else one text of what each was for. */
 export function mergeWhat(whats) {
-  const list = (whats || []).filter(Boolean);
-  const withItems = list.filter(w => w.kind === "items");
-  if (withItems.length) { const items = withItems.flatMap(w => w.items); return { kind: "items", items, text: items.map(x => x.label).join(", ") }; }
-  return list.find(w => w.kind !== "none") || { kind: "none", items: [], text: "" };
-}
-
-/** The plain-text lines for a message: `[inline, indented[]]`. Items go under the line (indented, "Name - amount"); a sub-category or category goes inline in brackets. */
-export function whatLines(what, { plainAmount = n => String(n) } = {}) {
-  if (!what || what.kind === "none") return { inline: "", under: [] };
-  if (what.kind === "items") return { inline: "", under: what.items.map(i => `   ${i.label}${i.amount != null ? ` - ${plainAmount(i.amount)}` : ""}`) };
-  return { inline: ` (${what.text})`, under: [] };
+  const list = (whats || []).filter(w => w && w.kind !== "none");
+  if (!list.length) return { kind: "none", items: [], text: "" };
+  if (list.every(w => w.kind === "items")) { const items = list.flatMap(w => w.items); return { kind: "items", items, text: items.map(x => x.label).join(", ") }; }
+  if (list.length === 1) return list[0];
+  return { kind: "text", items: [], text: uniq(list.map(w => w.text)).join(", ") };
 }
 
 /** The same description with every amount hidden (used when only part of an entry is being asked for, so the amounts no longer add up). */
 export function hideAmounts(what) {
   return what && what.kind === "items" ? { ...what, items: what.items.map(x => ({ ...x, amount: null })) } : what;
+}
+
+/**
+ * The message lines for one entry: one per item when every item has its amount, else ONE line with what it was for; with nothing known, the entry's own title.
+ * `amount` is the entry's amount (what is asked for). `prefix` goes in front of every line.
+ */
+export function messageLines(what, { title = "", amount = 0, plainAmount = n => String(n), prefix = "" } = {}) {
+  if (!what || what.kind === "none") return [`${prefix}${title} - ${plainAmount(amount)}`];
+  if (what.kind === "items" && what.items.length && what.items.every(x => x.amount != null)) return what.items.map(x => `${prefix}${x.label} - ${plainAmount(x.amount)}`);
+  return [`${prefix}${what.text} - ${plainAmount(amount)}`];
 }
 
 /** Name lookups for whatFor from the app's category list ([{id,name,subs:[{id,name}]}]): `subLabel(subId)` is "Category › Sub", `catName(catId)` the category. */

@@ -1,5 +1,5 @@
 // src/domain/person/statementMessage.js — the short text sent with a person's statement (WhatsApp, SMS). Pure. Built from a statement made by personStatement.js.
-import { whatLines, hideAmounts } from "../statements/whatFor.js";
+import { messageLines, hideAmounts } from "../statements/whatFor.js";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "5 Aug" ("5 Aug 2026" with withYear); "" for a bad date. */
 export function shortDate(iso, withYear = false) {
@@ -85,7 +85,7 @@ export function familyLines(fam, nameOf) { return fam.members.flatMap(m => state
 export function buildSimpleMessage(lines, { upiHandle = "", withNames = false, detail = "smart" } = {}) {
   const chosen = lines.filter(l => l.on && l.due > 0.004);
   if (!chosen.length) return "";
-  const out = chosen.flatMap(l => { const w = detail === "vendor" ? { inline: "", under: [] } : whatLines(l.what, { plainAmount }); return [`${withNames && l.prefix ? `${l.prefix}: ` : ""}${l.title}${w.inline} - ${plainAmount(l.due)}`, ...w.under]; });
+  const out = chosen.flatMap(l => messageLines(detail === "vendor" ? null : l.what, { title: l.title, amount: l.due, plainAmount, prefix: withNames && l.prefix ? `${l.prefix}: ` : "" }));
   const total = chosen.reduce((s, l) => s + P100(l.due), 0);
   out.push("", `Total = ${plainAmount(total / 100)}`);
   if (upiHandle) out.push(`Pay to: ${upiHandle}`);

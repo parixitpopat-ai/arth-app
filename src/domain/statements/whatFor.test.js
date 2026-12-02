@@ -1,49 +1,59 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { itemsOf, whatFor, mergeWhat, whatLines } from "./whatFor.js";
+import { itemsOf, whatFor, mergeWhat, messageLines, hideAmounts } from "./whatFor.js";
 
 const lines = [{ id: "l1", label: "Milk 1 L", qty: 1, unitPrice: 70 }, { id: "l2", label: "Bread", qty: 1, unitPrice: 45 }, { id: "l3", label: "Eggs (12)", qty: 1, unitPrice: 90 }];
 const subLabel = id => ({ dairy: "Groceries › Dairy" }[id] || "");
 const catName = id => ({ groc: "Groceries", home: "Home & Kitchen" }[id] || "");
 const opt = { subLabel, catName };
 
-test("W1 an itemised expense lists its items, with amounts when they add up to the part", () => {
+test("W1 the whole expense is theirs: all its items, with amounts that add up", () => {
   const w = whatFor({ lineItems: lines, amount: 205, catId: "groc" }, { partAmount: 205, ...opt });
   assert.equal(w.kind, "items");
   assert.deepEqual(w.items, [{ label: "Milk 1 L", amount: 70 }, { label: "Bread", amount: 45 }, { label: "Eggs (12)", amount: 90 }]);
 });
-test("W2 a half-share is never made to look like the whole price: names only when the amounts do not add up to the part", () => {
-  const w = whatFor({ lineItems: lines, amount: 205 }, { partAmount: 102.5, ...opt });
-  assert.deepEqual(w.items.map(i => i.amount), [null, null, null]);
+test("W2 a share of a shared shop (no items given to anyone) lists NO items: Arth cannot say which are theirs; it falls back to the category", () => {
+  const w = whatFor({ lineItems: lines, amount: 205, catId: "groc" }, { partAmount: 102.5, ...opt });
+  assert.deepEqual([w.kind, w.text], ["cat", "Groceries"]);
 });
-test("W3 items given to people: a person sees only their own items, with their charges share", () => {
-  const t = { lineItems: lines, allocations: [{ targetId: "x", items: [{ sourceItemId: "l1", qty: 1, amount: 70 }, { sourceItemId: "l3", qty: 1, amount: 90 }], chargeAmount: 10 }, { targetId: "y", items: [{ sourceItemId: "l2", qty: 1, amount: 45 }] }] };
+test("W3 items given to people: a person sees only their own, with their share of the charges; someone with none sees none of the others'", () => {
+  const t = { lineItems: lines, catId: "groc", allocations: [{ targetId: "x", items: [{ sourceItemId: "l1", qty: 1, amount: 70 }, { sourceItemId: "l3", qty: 1, amount: 90 }], chargeAmount: 10 }, { targetId: "y", items: [{ sourceItemId: "l2", qty: 1, amount: 45 }] }] };
   const w = whatFor(t, { personId: "x", partAmount: 170, ...opt });
   assert.deepEqual(w.items, [{ label: "Milk 1 L", amount: 70 }, { label: "Eggs (12)", amount: 90 }, { label: "Charges", amount: 10 }]);
-  const none = whatFor(t, { personId: "z", partAmount: 5, ...opt });
-  assert.notEqual(none.kind, "items");                       // z has none of the items: never shown someone else's
+  assert.notEqual(whatFor(t, { personId: "z", partAmount: 5, ...opt }).kind, "items");
 });
-test("W4 no items: the sub-category, joined when there are several; then the category; then nothing", () => {
+test("W4 no items: the sub-category (joined, no repeats), then the category, then nothing", () => {
   assert.equal(whatFor({ subIds: ["dairy"], catId: "groc" }, opt).text, "Groceries › Dairy");
   assert.equal(whatFor({ subIds: ["dairy", "dairy"] }, opt).text, "Groceries › Dairy");
   const c = whatFor({ catIds: ["groc", "home"] }, opt); assert.deepEqual([c.kind, c.text], ["cat", "Groceries, Home & Kitchen"]);
-  assert.equal(whatFor({ catId: "home" }, opt).kind, "cat");
   assert.equal(whatFor({}, opt).kind, "none"); assert.equal(whatFor(null, opt).kind, "none");
 });
-test("W5 delivery, GST and other charges are one extra item; an item with no name is left out", () => {
-  const t = { lineItems: [...lines, { id: "c1", kind: "charge", chargeType: "delivery", label: "Delivery", qty: 1, unitPrice: 15 }, { id: "n", label: "", qty: 1, unitPrice: 9 }] };
-  assert.equal(itemsOf(t).at(-1).label, "Charges"); assert.equal(itemsOf(t).at(-1).paise, 1500); assert.equal(itemsOf(t).length, 4);
+test("W5 a gap between the item amounts and their part is one line 'Charges and rounding', so the lines add up; delivery and GST count as Charges", () => {
+  const t = { lineItems: [...lines, { id: "c1", kind: "charge", chargeType: "delivery", label: "Delivery", qty: 1, unitPrice: 15 }], amount: 222 };
+  assert.equal(itemsOf(t).items.at(-1).label, "Charges"); assert.equal(itemsOf(t).items.at(-1).paise, 1500);
+  const w = whatFor(t, { partAmount: 222, ...opt });                       // 2 rupees of rounding more than the lines
+  assert.deepEqual(w.items.at(-1), { label: "Charges and rounding", amount: 17 });
+  assert.equal(w.items.reduce((s, x) => s + x.amount, 0), 222);
+  const plain = whatFor({ lineItems: lines, amount: 210 }, { partAmount: 210, ...opt });   // no charges line: the gap is its own line
+  assert.deepEqual(plain.items.at(-1), { label: "Charges and rounding", amount: 5 });
 });
-test("W6 several people's parts merge into one description", () => {
+test("W6 items that add up to MORE than the part cannot be trusted: category instead; an item with no price gives names only", () => {
+  assert.equal(whatFor({ lineItems: lines, amount: 100, catId: "groc" }, { partAmount: 100, ...opt }).kind, "cat");
+  const noPrice = whatFor({ lineItems: [{ id: "a", label: "Milk", qty: 1, unitPrice: 70 }, { id: "b", label: "Curd", qty: 1, unitPrice: 0 }], amount: 70 }, { partAmount: 70, ...opt });
+  assert.deepEqual([noPrice.kind, noPrice.items.map(i => i.amount)], ["items", [null, null]]);
+});
+test("W7 merging several parts: items together when every part has items, otherwise one text", () => {
   const a = { kind: "items", items: [{ label: "Milk", amount: 70 }], text: "Milk" }, b = { kind: "items", items: [{ label: "Bread", amount: 45 }], text: "Bread" };
   assert.deepEqual(mergeWhat([a, b]).items.map(i => i.label), ["Milk", "Bread"]);
+  const mixed = mergeWhat([a, { kind: "cat", items: [], text: "Groceries" }]); assert.deepEqual([mixed.kind, mixed.text], ["text", "Milk, Groceries"]);
   assert.equal(mergeWhat([{ kind: "none", items: [], text: "" }, { kind: "cat", items: [], text: "Groceries" }]).text, "Groceries");
   assert.equal(mergeWhat([]).kind, "none");
 });
-test("W7 message lines: items go under the line, indented; a sub-category or category goes inline", () => {
-  const items = whatLines({ kind: "items", items: [{ label: "Milk", amount: 70 }, { label: "Bread", amount: null }], text: "Milk, Bread" });
-  assert.deepEqual(items, { inline: "", under: ["   Milk - 70", "   Bread"] });
-  assert.deepEqual(whatLines({ kind: "sub", items: [], text: "Groceries › Dairy" }), { inline: " (Groceries › Dairy)", under: [] });
-  assert.deepEqual(whatLines({ kind: "none", items: [], text: "" }), { inline: "", under: [] });
-  assert.deepEqual(whatLines(null), { inline: "", under: [] });
+test("W8 message lines: one per item with its amount; names only is one line with the entry's amount; no vendor when something is known; the title when nothing is", () => {
+  const items = { kind: "items", items: [{ label: "Milk", amount: 70 }, { label: "Bread", amount: 45 }], text: "Milk, Bread" };
+  assert.deepEqual(messageLines(items, { title: "Blinkit", amount: 115 }), ["Milk - 70", "Bread - 45"]);
+  assert.deepEqual(messageLines(hideAmounts(items), { title: "Blinkit", amount: 60 }), ["Milk, Bread - 60"]);
+  assert.deepEqual(messageLines({ kind: "sub", items: [], text: "Groceries › Dairy" }, { title: "Blinkit", amount: 260 }), ["Groceries › Dairy - 260"]);
+  assert.deepEqual(messageLines({ kind: "none", items: [], text: "" }, { title: "Cash to vendor", amount: 300 }), ["Cash to vendor - 300"]);
+  assert.deepEqual(messageLines(null, { title: "Blinkit", amount: 5, prefix: "Xena - " }), ["Xena - Blinkit - 5"]);
 });

@@ -28,36 +28,44 @@ test("SW1 group list: each part says what it was for: items (only theirs), sub-c
   assert.equal(byId.t3.parts[0].what.text, "Home & Kitchen");
   assert.equal(byId.t4.what, undefined); assert.equal(byId.t4.parts[0].what, undefined);
 });
-test("SW2 group message: items listed under their line with amounts, sub-category and category inline, vendor-only keeps the short message", () => {
+test("SW2 group message: items first (one line each, with amount), else the sub-category, else the category; the vendor only when nothing is known", () => {
   const items = gl().items.map(i => ({ ...i, on: true }));
   const smart = buildGroupExpenseMessage(items, { groupName: "Galaxy", from: "2026-11-01", to: "2026-11-30", showNames: false });
-  assert.match(smart, /Blinkit - 225\n   Milk 1 L - 70\n   Bread - 45\n   Paneer - 110\n/);
-  assert.match(smart, /Blinkit \(Groceries › Dairy\) - 260/);
-  assert.match(smart, /Amazon \(Home & Kitchen\) - 678/);
-  assert.match(smart, /Cash to vendor - 300/);
+  assert.match(smart, /Xena - Milk 1 L - 70\nXena - Bread - 45\nXena - Paneer - 110\n/);
+  assert.match(smart, /Xena - Groceries › Dairy - 260/);
+  assert.match(smart, /Xena - Home & Kitchen - 678/);
+  assert.match(smart, /Xena - Cash to vendor - 300/);
+  assert.doesNotMatch(smart, /Blinkit|Amazon|Soap/);
   assert.match(smart, /Sum - 1463/);
   const short = buildGroupExpenseMessage(items, { groupName: "Galaxy", from: "2026-11-01", to: "2026-11-30", showNames: false, detail: "vendor" });
   assert.doesNotMatch(short, /Milk|Groceries|Home/); assert.match(short, /Blinkit - 225\nXena - Blinkit - 260/);
   const named = buildGroupExpenseMessage(items, { groupName: "Galaxy", from: "2026-11-01", to: "2026-11-30", showNames: true });
-  assert.match(named, /Blinkit - 225\n   Milk 1 L - 70/);
+  assert.match(named, /Xena - expenses\nMilk 1 L - 70\nBread - 45\nPaneer - 110\n/);
 });
 test("SW3 only-unpaid: a part that is partly paid hides the item amounts, as they no longer add up", () => {
   const t = TXNS.map(x => x.id === "t1" ? { ...x, people: { x: owes(225, 100) } } : x);
   const open = unpaidOnly(gl({ txns: t }).items).find(i => i.id === "t1");
   assert.equal(open.total, 125);
   assert.deepEqual(open.parts[0].what.items.map(i => i.amount), [null, null, null]);
+  const msg = buildGroupExpenseMessage(unpaidOnly(gl({ txns: t }).items).map(i => ({ ...i, on: true })), { groupName: "G", from: "2026-11-01", to: "2026-11-30", showNames: false });
+  assert.match(msg, /Xena - Milk 1 L, Bread, Paneer - 125/);   // names only on one line, at what is still owed
 });
-test("SW4 person statement: the line says what it was for; the simple message follows, and a part-paid charge shows names only", () => {
+test("SW4 person statement: the simple message follows the same rule, and a part-paid charge shows names only at what is due", () => {
   const st = buildPersonStatement({ personId: "x", txns: TXNS, bills: [], from: "2026-11-01", to: "2026-11-30", nameOf, ...lk });
   const lines = statementLines(st).map(l => ({ ...l, on: true }));
   const msg = buildSimpleMessage(lines);
-  assert.match(msg, /Blinkit - 225\n   Milk 1 L - 70\n   Bread - 45\n   Paneer - 110\n/);
-  assert.match(msg, /Blinkit \(Groceries › Dairy\) - 260/);
-  assert.match(msg, /Total = 1463/);
-  assert.doesNotMatch(buildSimpleMessage(lines, { detail: "vendor" }), /Milk|Dairy/);
-  const paid = TXNS.map(x => x.id === "t1" ? { ...x, people: { x: owes(225, 100) } } : x);
+  assert.match(msg, /Milk 1 L - 70\nBread - 45\nPaneer - 110\nGroceries › Dairy - 260\nHome & Kitchen - 678\nCash to vendor - 300\n/);
+  assert.doesNotMatch(msg, /Blinkit|Amazon|Soap/); assert.match(msg, /Total = 1463/);
+  assert.match(buildSimpleMessage(lines, { detail: "vendor" }), /Blinkit - 225\nBlinkit - 260/);
+  const paid = [...TXNS, { id: "pay1", type: "settlement_in", date: "2026-11-25", amount: 100, fromPersonId: "x", settlementLinks: [{ kind: "txn", id: "t1", personId: "x", amount: 100 }] }];
   const st2 = buildPersonStatement({ personId: "x", txns: paid, bills: [], from: "2026-11-01", to: "2026-11-30", nameOf, ...lk });
-  assert.equal(st2.sections[0].items[0].what.kind, "items");
+  assert.match(buildSimpleMessage(statementLines(st2).map(l => ({ ...l, on: true }))), /Milk 1 L, Bread, Paneer - 125\n/);
+});
+test("SW6 a bill keeps its own name and gets nothing added", () => {
+  const bt = [{ id: "p1", type: "expense", merchant: "PWD", desc: "Water", date: "2026-11-15", amount: 600, catId: "groc", groupId: "g1", isBillPayment: true, paidBillId: "b1", paidBillName: "Water bill", people: { x: owes(200) } }];
+  const bl = [{ id: "b1", name: "Water bill", amount: 600, billDate: "2026-11-14", groupId: "g1", status: "paid", paidByTxnId: "p1" }];
+  const it = buildGroupExpenseList({ groupId: "g1", memberIds: ["x"], meId: null, from: "2026-11-01", to: "2026-11-30", nameOf, txns: bt, bills: bl, ...lk }).items[0];
+  assert.equal(it.what, undefined); assert.equal(it.parts[0].what, undefined);
 });
 test("SW5 without name lookups nothing breaks: entries with no items simply have nothing extra", () => {
   const items = buildGroupExpenseList({ groupId: "g1", memberIds: ["x"], meId: null, from: "2026-11-01", to: "2026-11-30", nameOf, txns: TXNS, bills: [] }).items;
