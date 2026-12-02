@@ -24,7 +24,7 @@ const gl = (extra = {}) => buildGroupExpenseList({ groupId: "g1", memberIds: ["x
 test("SW1 group list: each part says what it was for: items (only theirs), sub-category, category, or nothing", () => {
   const byId = Object.fromEntries(gl().items.map(i => [i.id, i]));
   assert.deepEqual(byId.t1.parts[0].what.items, [{ label: "Milk 1 L", amount: 70 }, { label: "Bread", amount: 45 }, { label: "Paneer", amount: 110 }]);   // not the Soap
-  assert.equal(byId.t2.parts[0].what.text, "Groceries › Dairy");
+  assert.equal(byId.t2.parts[0].what.text, "Dairy");
   assert.equal(byId.t3.parts[0].what.text, "Home & Kitchen");
   assert.equal(byId.t4.what, undefined); assert.equal(byId.t4.parts[0].what, undefined);
 });
@@ -32,7 +32,7 @@ test("SW2 group message: items first (one line each, with amount), else the sub-
   const items = gl().items.map(i => ({ ...i, on: true }));
   const smart = buildGroupExpenseMessage(items, { groupName: "Galaxy", from: "2026-11-01", to: "2026-11-30", showNames: false });
   assert.match(smart, /Xena - Milk 1 L - 70\nXena - Bread - 45\nXena - Paneer - 110\n/);
-  assert.match(smart, /Xena - Groceries › Dairy - 260/);
+  assert.match(smart, /Xena - Dairy - 260/);
   assert.match(smart, /Xena - Home & Kitchen - 678/);
   assert.match(smart, /Xena - Cash to vendor - 300/);
   assert.doesNotMatch(smart, /Blinkit|Amazon|Soap/);
@@ -54,7 +54,7 @@ test("SW4 person statement: the simple message follows the same rule, and a part
   const st = buildPersonStatement({ personId: "x", txns: TXNS, bills: [], from: "2026-11-01", to: "2026-11-30", nameOf, ...lk });
   const lines = statementLines(st).map(l => ({ ...l, on: true }));
   const msg = buildSimpleMessage(lines);
-  assert.match(msg, /Milk 1 L - 70\nBread - 45\nPaneer - 110\nGroceries › Dairy - 260\nHome & Kitchen - 678\nCash to vendor - 300\n/);
+  assert.match(msg, /Milk 1 L - 70\nBread - 45\nPaneer - 110\nDairy - 260\nHome & Kitchen - 678\nCash to vendor - 300\n/);
   assert.doesNotMatch(msg, /Blinkit|Amazon|Soap/); assert.match(msg, /Total = 1463/);
   assert.match(buildSimpleMessage(lines, { detail: "vendor" }), /Blinkit - 225\nBlinkit - 260/);
   const paid = [...TXNS, { id: "pay1", type: "settlement_in", date: "2026-11-25", amount: 100, fromPersonId: "x", settlementLinks: [{ kind: "txn", id: "t1", personId: "x", amount: 100 }] }];

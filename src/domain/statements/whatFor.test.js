@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { itemsOf, whatFor, mergeWhat, messageLines, hideAmounts } from "./whatFor.js";
+import { itemsOf, whatFor, mergeWhat, messageLines, hideAmounts, categoryLookups } from "./whatFor.js";
 
 const lines = [{ id: "l1", label: "Milk 1 L", qty: 1, unitPrice: 70 }, { id: "l2", label: "Bread", qty: 1, unitPrice: 45 }, { id: "l3", label: "Eggs (12)", qty: 1, unitPrice: 90 }];
-const subLabel = id => ({ dairy: "Groceries › Dairy" }[id] || "");
+const subLabel = id => ({ dairy: "Dairy" }[id] || "");
 const catName = id => ({ groc: "Groceries", home: "Home & Kitchen" }[id] || "");
 const opt = { subLabel, catName };
 
@@ -23,8 +23,8 @@ test("W3 items given to people: a person sees only their own, with their share o
   assert.notEqual(whatFor(t, { personId: "z", partAmount: 5, ...opt }).kind, "items");
 });
 test("W4 no items: the sub-category (joined, no repeats), then the category, then nothing", () => {
-  assert.equal(whatFor({ subIds: ["dairy"], catId: "groc" }, opt).text, "Groceries › Dairy");
-  assert.equal(whatFor({ subIds: ["dairy", "dairy"] }, opt).text, "Groceries › Dairy");
+  assert.equal(whatFor({ subIds: ["dairy"], catId: "groc" }, opt).text, "Dairy");
+  assert.equal(whatFor({ subIds: ["dairy", "dairy"] }, opt).text, "Dairy");
   const c = whatFor({ catIds: ["groc", "home"] }, opt); assert.deepEqual([c.kind, c.text], ["cat", "Groceries, Home & Kitchen"]);
   assert.equal(whatFor({}, opt).kind, "none"); assert.equal(whatFor(null, opt).kind, "none");
 });
@@ -53,7 +53,13 @@ test("W8 message lines: one per item with its amount; names only is one line wit
   const items = { kind: "items", items: [{ label: "Milk", amount: 70 }, { label: "Bread", amount: 45 }], text: "Milk, Bread" };
   assert.deepEqual(messageLines(items, { title: "Blinkit", amount: 115 }), ["Milk - 70", "Bread - 45"]);
   assert.deepEqual(messageLines(hideAmounts(items), { title: "Blinkit", amount: 60 }), ["Milk, Bread - 60"]);
-  assert.deepEqual(messageLines({ kind: "sub", items: [], text: "Groceries › Dairy" }, { title: "Blinkit", amount: 260 }), ["Groceries › Dairy - 260"]);
+  assert.deepEqual(messageLines({ kind: "sub", items: [], text: "Dairy" }, { title: "Blinkit", amount: 260 }), ["Dairy - 260"]);
   assert.deepEqual(messageLines({ kind: "none", items: [], text: "" }, { title: "Cash to vendor", amount: 300 }), ["Cash to vendor - 300"]);
   assert.deepEqual(messageLines(null, { title: "Blinkit", amount: 5, prefix: "Xena - " }), ["Xena - Blinkit - 5"]);
+});
+
+test("W9 a sub-category is shown by its own name; only a vague one keeps its category in front", () => {
+  const { subLabel: sl } = categoryLookups([{ id: "groc", name: "Groceries", subs: [{ id: "g1", name: "Coffee Powder" }, { id: "g2", name: "Other" }] }, { id: "tr", name: "Transport", subs: [{ id: "t1", name: "Servicing & Repairs" }] }]);
+  assert.equal(sl("g1", "groc"), "Coffee Powder"); assert.equal(sl("t1", "tr"), "Servicing & Repairs");
+  assert.equal(sl("g2", "groc"), "Groceries › Other"); assert.equal(sl("nope", "groc"), "");
 });

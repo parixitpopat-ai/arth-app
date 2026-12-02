@@ -96,7 +96,8 @@ export function messageLines(what, { title = "", amount = 0, plainAmount = n => 
   return [`${prefix}${what.text} - ${plainAmount(amount)}`];
 }
 
-/** Name lookups for whatFor from the app's category list ([{id,name,subs:[{id,name}]}]): `subLabel(subId)` is "Category › Sub", `catName(catId)` the category. */
+/** Name lookups for whatFor from the app's category list ([{id,name,subs:[{id,name}]}]): `subLabel(subId)` is the sub-category's own name ("Coffee Powder"); only a vague
+ *  name that means little alone ("Other", "Miscellaneous", "General") keeps its category in front ("Groceries › Other"). `catName(catId)` is the category. */
 export function categoryLookups(cats) {
   const list = Array.isArray(cats) ? cats : [];
   const catName = id => { const c = list.find(x => x && String(x.id) === String(id)); return c ? String(c.name || "") : ""; };
@@ -104,7 +105,8 @@ export function categoryLookups(cats) {
     const pref = list.find(x => x && String(x.id) === String(catId) && (x.subs || []).some(s => String(s.id) === String(subId)));
     const c = pref || list.find(x => x && (x.subs || []).some(s => String(s.id) === String(subId)));
     const sub = c && c.subs.find(s => String(s.id) === String(subId));
-    return sub ? `${c.name} › ${sub.name}` : "";
+    if (!sub) return "";
+    return /^(others?|misc(ellaneous)?|general|more|various)$/i.test(String(sub.name).trim()) ? `${c.name} › ${sub.name}` : String(sub.name);
   };
   return { catName, subLabel };
 }
