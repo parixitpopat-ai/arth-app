@@ -301,3 +301,35 @@ test("amounts tagged to a member item by item are listed and owed (the balances 
   assert.equal(it.length, 1); assert.equal(it[0].total, 1000); assert.equal(it[0].due, 1000);
   assert.deepEqual(unpaidOnly(it)[0].parts.map(p => p.amount), [700, 300]);
 });
+
+// ---- someone tagged on an expense or bill of THIS group who is not on the group's member list (Sachin in the society group): still in the statement
+const owesN = a => ({ amount: a, mode: "owes", settled: false, remainingAmt: a });
+const nm = { ...base, memberIds: ["r"], includePeople: true, from: "2026-07-01", to: "2026-12-31", nameOf: id => ({ r: "Raj", s: "Sachin", me: "Me" }[id] || id) };
+const ntx = [
+  { id: "e1", type: "expense", desc: "Plumber", date: "2026-11-02", amount: 500, groupId: "g1", forPerson: "s", tagMode: "person", tagPersonAmount: 500 },
+  { id: "e2", type: "expense", desc: "Fix", date: "2026-11-03", amount: 800, groupId: "g1", people: { s: owesN(800) } },
+];
+const nbills = [{ id: "b1", name: "Water", amount: 858.4, billDate: "2026-07-20", groupId: "g1", status: "unpaid", splitPeople: { s: owesN(858.4) } }];
+test("NM1 something tagged to this group and to a person who is not a member is still listed, in their name, and survives 'only unpaid'", () => {
+  const all = buildGroupExpenseList({ ...nm, txns: ntx, bills: nbills }).items;
+  assert.equal(all.length, 3);
+  const open = unpaidOnly(all);
+  assert.deepEqual(open.map(i => i.id).sort(), ["b1", "e1", "e2"]);
+  const byId = Object.fromEntries(open.map(i => [i.id, i]));
+  assert.deepEqual(byId.e1.parts.map(p => [p.name, p.amount]), [["Sachin", 500]]);
+  assert.deepEqual(byId.e2.parts.map(p => [p.name, p.amount]), [["Sachin", 800]]);
+  assert.deepEqual(byId.b1.parts.map(p => [p.name, p.amount]), [["Sachin", 858.4]]);
+});
+test("NM2 a tagged claim counts at its amount in what is still due (500, not 5)", () => {
+  const e1 = buildGroupExpenseList({ ...nm, txns: ntx, bills: [] }).items.find(i => i.id === "e1");
+  assert.equal(e1.due, 500);
+  const member = buildGroupExpenseList({ ...nm, memberIds: ["r", "s"], txns: ntx, bills: [] }).items.find(i => i.id === "e1");
+  assert.equal(member.due, 500);
+});
+test("NM3 the same result whether or not the person is a member; an expense of ANOTHER group never leaks in", () => {
+  const a = buildGroupExpenseList({ ...nm, memberIds: ["r", "s"], txns: ntx, bills: nbills }).items.map(i => [i.id, i.total, i.due]);
+  const b = buildGroupExpenseList({ ...nm, txns: ntx, bills: nbills }).items.map(i => [i.id, i.total, i.due]);
+  assert.deepEqual(b, a);
+  const other = buildGroupExpenseList({ ...nm, txns: [{ ...ntx[1], id: "o1", groupId: "g2" }], bills: [] }).items;
+  assert.equal(other.length, 0);
+});

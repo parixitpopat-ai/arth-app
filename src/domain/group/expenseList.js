@@ -54,8 +54,9 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
   const gid = String(groupId);
   const inRange = d => d && d >= from && d <= to;
   const members = new Set((memberIds || []).map(String));
-  const sharesOf = map => Object.entries(map || {})
-    .filter(([pid, info]) => members.has(String(pid)) && info && info.mode === "owes" && Number(info.amount) > 0 && !info.transferredTo)
+  // `anyone`: for something tagged to THIS group, whoever owes on it counts, member list or not (a person tagged on the group's expense but not added to its members would otherwise vanish)
+  const sharesOf = (map, anyone = false) => Object.entries(map || {})
+    .filter(([pid, info]) => (anyone || members.has(String(pid))) && info && info.mode === "owes" && Number(info.amount) > 0 && !info.transferredTo)
     .map(([pid, info]) => ({ personId: pid, name: nameOf(pid), amount: R(P(info.amount)), remaining: R(P(remainingShare(info))) }));
   const nick = meterNicknamer(billerAccounts);
   // "July Water Bill (Office)": the statements' own naming, with the meter's nickname. For a family the person is NOT part of, a bill that is entirely theirs reads
@@ -78,10 +79,10 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
   // each part also says how much of it is still unpaid (`remaining`): a member's unpaid share, the group's unpaid allocation; the person's own part and a bare tag owe nothing
   // What a person tagged on an expense (no share recorded) owes: the same rule the balances use (tagPersonAmount, else the whole amount for a "they owe me back" tag, else nothing: a bare tag)
   const tagClaim = t => { const a = Number(t.tagPersonAmount || 0); return R(a > 0 ? P(a) : (t.tagMode === "person" ? P(t.amount) : 0)); };
-  const partsOf = ({ shares, total, yourShare, forPerson, groupAmt = 0, groupRem = 0, tagRem = 0 }) => {
+  const partsOf = ({ shares, total, yourShare, forPerson, groupAmt = 0, groupRem = 0, tagRem = 0, anyone = false }) => {
     const out = shares.map(x => ({ personId: x.personId, name: x.name, amount: x.amount, remaining: x.remaining }));
     if (shares.length) { if (yourShare > 0 && meId != null) out.push({ personId: meId, name: nameOf(meId), amount: yourShare, remaining: 0 }); return out; }
-    if (forPerson && (members.has(String(forPerson)) || isMe(forPerson))) return [{ personId: String(forPerson), name: nameOf(forPerson), amount: total, remaining: isMe(forPerson) ? 0 : tagRem }];
+    if (forPerson && (anyone || members.has(String(forPerson)) || isMe(forPerson))) return [{ personId: String(forPerson), name: nameOf(forPerson), amount: total, remaining: isMe(forPerson) ? 0 : tagRem }];
     return [{ personId: null, name: "", amount: groupAmt > 0 ? groupAmt : total, remaining: groupRem }];   // the group's own part: what was allocated to it, else the whole
   };
   const items = [];
@@ -93,14 +94,14 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
     const date = String(t.date || "").slice(0, 10);
     if (!inRange(date)) continue;
     if (t.paidBillId != null) paidBillIds.add(String(t.paidBillId));
-    const shares = sharesOf({ ...(t.splitPeople || {}), ...(t.people || {}) });
+    const shares = sharesOf({ ...(t.splitPeople || {}), ...(t.people || {}) }, true);
     const memberTotal = R(shares.reduce((s, x) => s + P(x.amount), 0));
     const total = R(P(t.amount));
     const paidBill = t.paidBillId != null ? (bills || []).find(b => b && String(b.id) === String(t.paidBillId)) : null;
     const yourShare = shares.length && !(Number(t.groupCollectiveAmount) > 0) ? Math.max(0, R(P(total) - P(memberTotal))) : null;
     items.push({ key: `txn:${t.id}`, kind: "expense", scope: "group", isBill: t.paidBillId != null, id: t.id, date, title: paidBill ? billTitle(paidBill, !shares.length || P(memberTotal) >= P(total) - 1) : (t.paidBillName || vendorOf(t)), total,
-      payer: t.paidByPersonId ? nameOf(t.paidByPersonId) : "you", note: String(t.note || ""), shares, memberTotal, due: R(shares.reduce((s, x) => s + P(x.remaining), 0) + (gp.owed ? gp.amt - gp.settled : 0) + (!shares.length && t.forPerson && !isMe(t.forPerson) && !(gp.owed) ? tagClaim(t) : 0)),
-      groupAmount: R(gp.amt), yourShare, parts: partsOf({ shares, total, yourShare, forPerson: t.forPerson, groupAmt: R(gp.amt), groupRem: gp.owed ? R(gp.amt - gp.settled) : 0, tagRem: t.forPerson && !shares.length ? tagClaim(t) : 0 }), categories: categorySplit(t, P(total)) });
+      payer: t.paidByPersonId ? nameOf(t.paidByPersonId) : "you", note: String(t.note || ""), shares, memberTotal, due: R(shares.reduce((s, x) => s + P(x.remaining), 0) + (gp.owed ? gp.amt - gp.settled : 0) + (!shares.length && t.forPerson && !isMe(t.forPerson) && !(gp.owed) ? P(tagClaim(t)) : 0)),
+      groupAmount: R(gp.amt), yourShare, parts: partsOf({ shares, total, yourShare, forPerson: t.forPerson, groupAmt: R(gp.amt), groupRem: gp.owed ? R(gp.amt - gp.settled) : 0, tagRem: t.forPerson && !shares.length ? tagClaim(t) : 0, anyone: true }), categories: categorySplit(t, P(total)) });
   }
   for (const b of bills || []) {
     if (!b || String(b.groupId || "") !== gid || b.status === "cancelled" || b.skipped) continue;
@@ -110,7 +111,7 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
     const date = dateOfBill(b);
     if (!inRange(date)) continue;
     const src = getBillSplitSource(b, txns);
-    const shares = sharesOf(src.people);
+    const shares = sharesOf(src.people, true);
     const memberTotal = R(shares.reduce((s, x) => s + P(x.amount), 0));
     const total = R(P(b.amount));
     const yourShareB = shares.length && !(Number(b.groupCollectiveAmount) > 0) ? Math.max(0, R(P(total) - P(memberTotal))) : null;
