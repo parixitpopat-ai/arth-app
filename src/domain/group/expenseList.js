@@ -105,17 +105,18 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
   }
   for (const b of bills || []) {
     if (!b || String(b.groupId || "") !== gid || b.status === "cancelled" || b.skipped) continue;
-    if (paidBillIds.has(String(b.id)) || b.paidByTxnId != null) continue;   // its payment entry is already in the list (or out of the period)
-    // a bill with a payment entry is that entry, unless the bill is still open (the balances still count it) and its payment is not in this list (not tagged to the group): then the bill carries the claim
-    if (b.status !== "unpaid" && (txns || []).some(t => t && t.paidBillId != null && String(t.paidBillId) === String(b.id))) continue;
+    const src = getBillSplitSource(b, txns);
+    // a bill with a payment entry is that entry (the payment carries the split), unless the payment carries NO split: then the share still lives on the bill, the balances
+    // count it, and the bill must be listed while something is still owed on it (otherwise a person's page and the statement disagree)
+    const paidSomewhere = paidBillIds.has(String(b.id)) || b.paidByTxnId != null || (b.status !== "unpaid" && (txns || []).some(t => t && t.paidBillId != null && String(t.paidBillId) === String(b.id)));
+    if (paidSomewhere && (src.kind === "txn" || !sharesOf(src.people, true).some(x => x.remaining > 0.004))) continue;
     const date = dateOfBill(b);
     if (!inRange(date)) continue;
-    const src = getBillSplitSource(b, txns);
     const shares = sharesOf(src.people, true);
     const memberTotal = R(shares.reduce((s, x) => s + P(x.amount), 0));
     const total = R(P(b.amount));
     const yourShareB = shares.length && !(Number(b.groupCollectiveAmount) > 0) ? Math.max(0, R(P(total) - P(memberTotal))) : null;
-    items.push({ key: `bill:${b.id}`, kind: "bill", scope: "group", id: b.id, date, title: billTitle(b, !shares.length || P(memberTotal) >= P(total) - 1), total, payer: "not paid yet", note: "", shares, memberTotal,
+    items.push({ key: `bill:${b.id}`, kind: "bill", scope: "group", id: b.id, date, title: billTitle(b, !shares.length || P(memberTotal) >= P(total) - 1), total, payer: b.status === "unpaid" ? "not paid yet" : "", billPaid: b.status !== "unpaid", note: "", shares, memberTotal,
       due: R(shares.reduce((s, x) => s + P(x.remaining), 0) + Math.max(0, P(b.groupCollectiveAmount) - P(b.groupCollectiveSettledAmt))), groupAmount: R(P(b.groupCollectiveAmount)), yourShare: yourShareB, parts: partsOf({ shares, total, yourShare: yourShareB, forPerson: null, groupAmt: R(P(b.groupCollectiveAmount)), groupRem: R(Math.max(0, P(b.groupCollectiveAmount) - P(b.groupCollectiveSettledAmt))) }), categories: categorySplit({ catId: b.catId, catIds: b.catIds }, P(total)) });
   }
   // Expenses tagged to the group's PEOPLE rather than to the group (a member's own K Auto, a bill split to a member), when asked for: one statement for both.
@@ -143,14 +144,16 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
         groupAmount: 0, yourShare: null, parts, categories: categorySplit(t, P(mine)) });
     }
     for (const b of bills || []) {
-      if (!b || String(b.groupId || "") === gid || b.status === "cancelled" || b.skipped || paidBillIds.has(String(b.id)) || b.paidByTxnId != null) continue;
-      if ((txns || []).some(t => t && t.paidBillId != null && String(t.paidBillId) === String(b.id))) continue;
+      if (!b || String(b.groupId || "") === gid || b.status === "cancelled" || b.skipped) continue;
+      const src2 = getBillSplitSource(b, txns);
+      const paidSomewhere = paidBillIds.has(String(b.id)) || b.paidByTxnId != null || (txns || []).some(t => t && t.paidBillId != null && String(t.paidBillId) === String(b.id));
+      if (paidSomewhere && src2.kind === "txn") continue;                   // its payment entry carries the split: that is the entry
       const date = dateOfBill(b);
       if (!inRange(date)) continue;
-      const shares = sharesOf(getBillSplitSource(b, txns).people);
-      if (!shares.length) continue;
+      const shares = sharesOf(src2.people);
+      if (!shares.length || (paidSomewhere && !shares.some(x => x.remaining > 0.004))) continue;
       const mine = R(shares.reduce((sum, x) => sum + P(x.amount), 0));
-      items.push({ key: `bill:${b.id}`, kind: "bill", scope: "people", fromGroup: b.groupId ? groupNameOf(b.groupId) || "another group" : "", id: b.id, date, title: billTitle(b, !b.groupId && P(mine) >= P(b.amount) - 1), total: mine, payer: "not paid yet", note: "", shares, memberTotal: mine,
+      items.push({ key: `bill:${b.id}`, kind: "bill", scope: "people", fromGroup: b.groupId ? groupNameOf(b.groupId) || "another group" : "", id: b.id, date, title: billTitle(b, !b.groupId && P(mine) >= P(b.amount) - 1), total: mine, payer: b.status === "unpaid" ? "not paid yet" : "", billPaid: b.status !== "unpaid", note: "", shares, memberTotal: mine,
         due: R(shares.reduce((sum, x) => sum + P(x.remaining), 0)), groupAmount: 0, yourShare: null, parts: shares.map(x => ({ personId: x.personId, name: x.name, amount: x.amount, remaining: x.remaining })), categories: categorySplit({ catId: b.catId, catIds: b.catIds }, P(mine)) });
     }
   }

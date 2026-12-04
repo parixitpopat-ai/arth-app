@@ -333,3 +333,28 @@ test("NM3 the same result whether or not the person is a member; an expense of A
   const other = buildGroupExpenseList({ ...nm, txns: [{ ...ntx[1], id: "o1", groupId: "g2" }], bills: [] }).items;
   assert.equal(other.length, 0);
 });
+
+// ---- a PAID bill whose payment entry does not carry the people split: the share still lives on the bill, the balances count it, the statement must list it
+const settledShare = a => ({ amount: a, mode: "owes", settled: true, settledAmt: a, remainingAmt: 0 });
+const PB = (id, share) => ({ id, name: "Water", amount: 1717, billDate: "2026-07-20", dueDate: "2026-08-02", groupId: "g1", status: "paid", paidByTxnId: "p" + id, splitPeople: { s: share } });
+const PT = id => ({ id: "p" + id, type: "expense", desc: "Water bill payment", date: "2026-07-25", amount: 1717, paidBillId: id, isBillPayment: true });
+const pbase = { ...base, memberIds: ["r", "s"], includePeople: true, from: "2026-07-01", to: "2026-12-31", nameOf: id => ({ r: "Raj", s: "Sachin", me: "Me" }[id] || id) };
+test("PB1 a paid bill whose payment carries no split, with Sachin's share still owed, is listed in his name and survives 'only unpaid'", () => {
+  const items = buildGroupExpenseList({ ...pbase, txns: [PT("b1")], bills: [PB("b1", owesN(858.4))] }).items;
+  const bill = items.find(i => i.key === "bill:b1");
+  assert.ok(bill, "the bill is listed");
+  assert.deepEqual(bill.parts.filter(p => p.name === "Sachin").map(p => [p.amount, p.remaining]), [[858.4, 858.4]]);
+  const open = unpaidOnly(items).find(i => i.key === "bill:b1");
+  assert.deepEqual(open.parts.map(p => [p.name, p.amount]), [["Sachin", 858.4]]);   // what is still owed is Sachin's; the person using Arth's own part owes nothing
+});
+test("PB2 a paid bill whose share is settled is not listed twice, and a payment that carries the split stays the one entry", () => {
+  const settled = buildGroupExpenseList({ ...pbase, txns: [PT("b1")], bills: [PB("b1", settledShare(858.4))] }).items;
+  assert.equal(settled.some(i => i.key === "bill:b1"), false);
+  const carried = buildGroupExpenseList({ ...pbase, txns: [{ ...PT("b1"), groupId: "g1", people: { s: owesN(858.4) } }], bills: [PB("b1", owesN(858.4))] }).items;
+  assert.deepEqual(carried.filter(i => i.id === "b1" || i.id === "pb1").map(i => i.key), ["txn:pb1"]);
+});
+test("PB3 a person's share on a paid bill of another group or none still counts for the members' statement", () => {
+  const b = { ...PB("b2", owesN(300)), groupId: null };
+  const items = buildGroupExpenseList({ ...pbase, txns: [PT("b2")], bills: [b] }).items;
+  assert.ok(items.some(i => i.key === "bill:b2" && i.due === 300));
+});

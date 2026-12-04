@@ -239,6 +239,7 @@ import { QUICK_FILTERS, matchesQuickFilter } from "./domain/transactions/quickFi
 import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
 import { smsDebitsForPayback, suggestPersonForSms, paybackFromSms } from "./domain/person/paybackSms";
+import { outstandingItems, buildOutstandingMessage } from "./domain/person/outstandingMessage";
 import { isPaidByOther, getPaidByPayable } from "./domain/person/paidBy";
 import { getEmiInstalmentDates } from "./domain/loans/emiInstalments";
 import { confirmMatchedWithBank, undoMatch, recordBankAmount, getMismatchDirection, getRecordsNowTotal, applyRecalculatedUpdate, getReviewCandidates } from "./domain/cards/reconciliation";
@@ -12506,42 +12507,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       };
 
       const handleRequest = ()=>{
-        const pendingTxnsForShare=txns.filter(x=>{
-          if(x.type!=="expense") return false;
-          const info = x.people?.[p.id] || x.splitPeople?.[p.id];
-          return info?.mode==="owes" && !info?.settled && remainingShare(info)>0;
-        });
-        const pendingBillsForShare=bills.filter(x=>x.status==="unpaid"&&x.splitPeople?.[p.id]?.mode==="owes"&&remainingShare(x.splitPeople[p.id])>0);
-        const totalItems = pendingTxnsForShare.length + pendingBillsForShare.length;
-        if(totalItems<=1){ sharePaymentRequest(p.name,s.owesMe,"pending expenses"); return; }
-        const lines = [
-          `Hello ${p.name},`,
-          `Your total outstanding is ${sym}${fmt(s.owesMe)} against ${totalItems} item${totalItems>1?"s":""}. Details below.`,
-          "",
-        ];
-        let n = 1;
-        pendingTxnsForShare.forEach(t=>{
-          const info = t.people?.[p.id] || t.splitPeople?.[p.id];
-          const share = remainingShare(info);
-          lines.push(`${n}. ${t.merchant||t.who||t.desc||"Expense"}`);
-          if(t.date) lines.push(`   Date - ${formatShortDate(t.date)||t.date}`);
-          lines.push(`   Your Share - ${sym}${fmt(share)}`);
-          lines.push("");
-          n++;
-        });
-        pendingBillsForShare.forEach(b=>{
-          const share = remainingShare(b.splitPeople[p.id]);
-          lines.push(`${n}. ${b.name||"Bill"}`);
-          if(b.billDate) lines.push(`   Bill Date - ${formatShortDate(b.billDate)||b.billDate}`);
-          if(b.dueDate) lines.push(`   Due Date - ${formatShortDate(b.dueDate)||b.dueDate}`);
-          lines.push(`   Your Share - ${sym}${fmt(share)}`);
-          lines.push("");
-          n++;
-        });
-        lines.push(`Total - ${sym}${fmt(s.owesMe)}`);
-        const nearestDue = pendingBillsForShare.map(b=>b.dueDate).filter(Boolean).sort()[0];
-        lines.push(nearestDue ? `Kindly pay before ${formatShortDate(nearestDue)||nearestDue}` : "Kindly pay at your convenience.");
-        const text = lines.join("\n");
+        // The message lists what the balance counts (domain/person/outstandingMessage.js), so its lines always add up to the total.
+        const outItems = outstandingItems(p.id, txns, bills, people.find(x=>x.isMe)?.id);
+        if(outItems.length<=1){ sharePaymentRequest(p.name,s.owesMe,"pending expenses"); return; }
+        const text = buildOutstandingMessage({ name:p.name, items:outItems, owesMe:s.owesMe, sym, fmt, fmtDate:d=>formatShortDate(d)||d });
         if(navigator.share){ navigator.share({ title:"Arth share request", text }); }
         else { navigator.clipboard.writeText(text); alert("Payment request copied to clipboard!"); }
       };
@@ -16045,6 +16014,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "Budget card: when you have spent more than the free part, Free to spend now reads ₹0 with Nothing left. The overspend is shown once, in the line above (spent and over), not again in the card.",
             "Statements say what was bought, not where: in a person's or a group's statement and in the message, an entry shows its items one per line with their amounts (only the items given to that person, so 3 of your 5 shows 3), else the sub-category by its own name (for example Coffee Powder, not Groceries › Coffee Powder), else the category; the vendor shows only when nothing else is known. Bills keep their own name. A Detail switch above the message gives the old short vendor-only message.",
             "Group statement: something tagged to the group and to a person who is not on the group's member list (for example a society building group and a neighbour) is no longer missing, including when Only unpaid entries is on; it shows in that person's name. A tagged claim also counted ₹5 instead of ₹500 in what is still due; fixed.",
+            "Fixed: the \"you owe me\" message from a person's page (and the group statement) left out a paid bill whose share was still owed, so the total did not match the items listed (for example ₹11,901.02 against items adding to ₹9,324.20). The message now lists everything the balance counts, and the lines always add up to the total.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",
             "Outlook, tidied: the repeated Budget and Payments links, the second Available cash and the third Buffer are gone; What changed since yesterday moved to Money, under net worth. Possible duplicate payments (same amount, dates within a week, same words in the name) are now reported in Notifications: tap it and Outlook shows only those pairs to check, with These are different. Nothing is deleted for you.",
             "Fingerprint unlock (Android app, Settings): touch the sensor instead of typing the PIN. Off by default; turning it on asks for your fingerprint once. The phone is asked up to 4 times, then only the PIN is left (at once if you choose the PIN). The lock-out after 5 wrong PINs is unchanged. Arth never stores the fingerprint; the phone keeps it.",
