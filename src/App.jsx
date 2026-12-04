@@ -4990,6 +4990,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const transferAccs = (keepIds)=>accounts.filter(a=>(a.type!=="debit"&&a.type!=="upi") || keepIds.some(id=>String(id)===String(a.id)));
     const ccAccs = accounts.filter(a=>a.type==="cc");
     const investmentMetricConfig = getInvestmentMetricConfig(investType);
+    // A mutual fund has a folio number; a PPF or a Fixed Deposit has an account number: the same box, the same list of what you already track, the same auto-fill.
+    const hasFolioBox = ["mf","ppf","fd"].includes(investType);
+    const folioWord = investType==="mf" ? "Folio No." : "Account no.";
     const selectedPids = Object.entries(splitPeople).filter(([,v])=>v).map(([k])=>k).filter(p=>p!=="__me__");
     const priceNet = (parseFloat(priceMrp)||0) - (parseFloat(priceDiscount)||0);
     const priceRatePct = parseFloat(priceInterestRate)||0;
@@ -5225,6 +5228,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       const folioQuery = normalizeVendorText(investFolio);
       const nameQuery = normalizeVendorText(who);
       return investmentTemplateOptions
+        .filter(template=>!hasFolioBox || template.type===investType)   // each box lists only its own kind: your mutual funds, your PPFs or your Deposits
         .filter(template=>{
           if(!folioQuery && !nameQuery) return true;
           const templateFolio = normalizeVendorText(template.folioNo);
@@ -5232,7 +5236,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           return (folioQuery && (templateFolio.includes(folioQuery) || folioQuery.includes(templateFolio))) || (nameQuery && templateName.includes(nameQuery));
         })
         .slice(0,5);
-    },[txnType,investFolio,who,investmentTemplateOptions]);
+    },[txnType,investType,hasFolioBox,investFolio,who,investmentTemplateOptions]);
     const applyInvestmentTemplate = useCallback(template=>{
       if(!template) return;
       setInvestType(template.type || "mf");
@@ -5254,25 +5258,25 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     },[]);
 
     const lockedInvestFolioStartDate = useMemo(()=>{
-      if(txnType!=="investment" || investType!=="mf") return "";
+      if(txnType!=="investment" || !hasFolioBox) return "";
       const folioKey = normalizeVendorText(investFolio);
       if(!folioKey) return "";
       const matches = trackedInvestments
-        .filter(inv=>String(inv.type||"mf")==="mf" && normalizeVendorText(inv.folioNo)===folioKey)
+        .filter(inv=>String(inv.type||"mf")===investType && normalizeVendorText(inv.folioNo)===folioKey)
         .filter(inv=>!isEditing || String(inv.linkedTxnId||"")!==String(sourceTxn?.id||""))
         .map(inv=>inv.startDate)
         .filter(Boolean)
         .sort();
       return matches[0] || "";
-    },[txnType,investType,investFolio,trackedInvestments,isEditing,sourceTxn]);
+    },[txnType,investType,hasFolioBox,investFolio,trackedInvestments,isEditing,sourceTxn]);
 
     useEffect(()=>{
-      if(txnType!=="investment" || investType!=="mf") return;
+      if(txnType!=="investment" || !hasFolioBox) return;
       const folioQuery = normalizeVendorText(investFolio);
       if(!folioQuery) return;
-      const exactMatch = investmentTemplateOptions.find(template=>template.folioNo && normalizeVendorText(template.folioNo)===folioQuery);
+      const exactMatch = investmentTemplateOptions.find(template=>template.folioNo && normalizeVendorText(template.folioNo)===folioQuery && template.type===investType);
       if(exactMatch) applyInvestmentTemplate(exactMatch);
-    },[txnType,investType,investFolio,investmentTemplateOptions,applyInvestmentTemplate]);
+    },[txnType,investType,hasFolioBox,investFolio,investmentTemplateOptions,applyInvestmentTemplate]);
 
     // Don't override transaction date with folio start date
     // lockedInvestFolioStartDate is only for the investment record's startDate, not the txn date
@@ -6334,7 +6338,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         }
       } else if(txnType==="investment"){
         const invId = (isEditing ? (sourceTxn?.linkedInvestmentId || linkedInvestment?.id) : null) || genId();
-        const folioNo = investType==="mf" ? investFolio.trim() : "";
+        const folioNo = hasFolioBox ? investFolio.trim() : "";
         const metricValue = investmentMetricConfig.show ? Math.max(0, parseMoney(investNav)||0) : 0;
         const commonStartDate = lockedInvestFolioStartDate || date || todayStr(); // folio's original start date
         const txnDate = date || todayStr(); // actual transaction date (today for monthly SIP)
@@ -7185,16 +7189,16 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
                 <div>
                   <span style={lbl}>Type</span>
-                  <InvestmentTypeChips value={investType} onChange={setInvestType} />
+                  <InvestmentTypeChips value={investType} onChange={t=>{ if(t!==investType) setInvestFolio(""); setInvestType(t); }} />
                 </div>
-                <div style={{ display:"grid",gridTemplateColumns:investType==="mf"?"1fr 1fr":"1fr",gap:10 }}>
-                  {investType==="mf"&&<div style={{ position:"relative" }}>
-                    <span style={lbl}>Folio No.</span>
-                    <input style={inp} placeholder="Type folio to reuse defaults" value={investFolio} onChange={e=>{ setInvestFolio(e.target.value); setShowFolioSuggestions(true); }} onFocus={()=>setShowFolioSuggestions(true)} onBlur={()=>setTimeout(()=>setShowFolioSuggestions(false),150)}/>
+                <div style={{ display:"grid",gridTemplateColumns:hasFolioBox?"1fr 1fr":"1fr",gap:10 }}>
+                  {hasFolioBox&&<div style={{ position:"relative" }}>
+                    <span style={lbl}>{folioWord}</span>
+                    <input data-testid="invest-folio" style={inp} placeholder={investType==="mf"?"Type folio to reuse defaults":"Type account no. to reuse defaults"} value={investFolio} onChange={e=>{ setInvestFolio(e.target.value); setShowFolioSuggestions(true); }} onFocus={()=>setShowFolioSuggestions(true)} onBlur={()=>setTimeout(()=>setShowFolioSuggestions(false),150)}/>
                     {showFolioSuggestions && investmentSuggestions.length>0 && (
                       <div style={{ position:"absolute",top:"100%",left:0,right:0,background:T.card,border:`1px solid ${T.border}`,borderRadius:8,zIndex:1000,boxShadow:"0 6px 14px rgba(0,0,0,0.18)",maxHeight:180,overflowY:"auto" }}>
                         {investmentSuggestions.map(template=>(
-                          <button key={template.key} onMouseDown={e=>e.preventDefault()} onClick={()=>applyInvestmentTemplate(template)} style={{ width:"100%",padding:"9px 10px",background:"none",border:"none",borderBottom:`1px solid ${T.border}`,textAlign:"left",cursor:"pointer",fontFamily:"Inter,sans-serif" }}>
+                          <button key={template.key} data-testid="invest-folio-option" onMouseDown={e=>e.preventDefault()} onClick={()=>applyInvestmentTemplate(template)} style={{ width:"100%",padding:"9px 10px",background:"none",border:"none",borderBottom:`1px solid ${T.border}`,textAlign:"left",cursor:"pointer",fontFamily:"Inter,sans-serif" }}>
                             <div style={{ color:T.text,fontSize:12,fontWeight:700 }}>{template.label}</div>
                             <div style={{ color:T.sub,fontSize:10 }}>{template.amount?`${sym}${fmt(template.amount)}`:""}{template.freq?` · ${investmentFreqLabel(template.freq)}`:""}{template.accId?` · ${getAcc(template.accId).name}`:""}</div>
                           </button>
@@ -7203,8 +7207,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                     )}
                     <div style={{ color:lockedInvestFolioStartDate?T.info:T.sub,fontSize:10,marginTop:6 }}>
                       {lockedInvestFolioStartDate
-                        ? `🔒 Start date locked to ${formatShortDate(lockedInvestFolioStartDate) || lockedInvestFolioStartDate} for this folio.`
-                        : "Existing folios auto-fill the fund name, amount, frequency, account, and common start date."}
+                        ? `🔒 Start date locked to ${formatShortDate(lockedInvestFolioStartDate) || lockedInvestFolioStartDate} for this ${investType==="mf"?"folio":"account"}.`
+                        : investType==="mf" ? "Existing folios auto-fill the fund name, amount, frequency, account, and common start date." : "Existing accounts auto-fill the name, amount, frequency, paying account, and start date."}
                     </div>
                   </div>}
                   <div>
@@ -9277,6 +9281,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const [iType,setIType]=useState(item?.type||"mf");
     const [name,setName]=useState(item?.name||"");
     const [folioNo,setFolioNo]=useState(item?.folioNo||"");
+    const hasFolio = ["mf","ppf","fd"].includes(iType);   // a mutual fund's folio, a PPF's or a Deposit's account number: one box, one list
     const [amount,setAmount]=useState(String(item?.amount||""));
     const [freq,setFreq]=useState(item?.freq||"");
     const linkedTxn = item?.linkedTxnId
@@ -9295,28 +9300,28 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const metricConfig = getInvestmentMetricConfig(iType);
     const budgetMeta = getInvestmentBudgetMeta(iType);
     const folioStartLock = useMemo(()=>{
-      if(iType!=="mf") return "";
+      if(!hasFolio) return "";
       const folioKey = normalizeVendorText(folioNo);
       if(!folioKey) return "";
       const matchingDates = trackedInvestments
-        .filter(inv=>String(inv.type||"mf")==="mf" && normalizeVendorText(inv.folioNo)===folioKey)
+        .filter(inv=>String(inv.type||"mf")===iType && normalizeVendorText(inv.folioNo)===folioKey)
         .filter(inv=>!isEditing || String(inv.id)!==String(item?.id||""))
         .map(inv=>inv.startDate)
         .filter(Boolean)
         .sort();
       return matchingDates[0] || "";
-    },[iType,folioNo,trackedInvestments,isEditing,item]);
+    },[iType,hasFolio,folioNo,trackedInvestments,isEditing,item]);
     const investmentSuggestions = useMemo(()=>{
-      if(iType!=="mf") return [];
+      if(!hasFolio) return [];
       const query = normalizeVendorText(folioNo || name);
       return investmentTemplateOptions
-        .filter(template=>template.type==="mf")
+        .filter(template=>template.type===iType)
         .filter(template=>{
           if(!query) return true;
           return normalizeVendorText(template.folioNo).includes(query) || normalizeVendorText(template.name).includes(query);
         })
         .slice(0,5);
-    },[iType,folioNo,name,investmentTemplateOptions]);
+    },[iType,hasFolio,folioNo,name,investmentTemplateOptions]);
     const applyInvestmentTemplate = useCallback(template=>{
       if(!template) return;
       setIType(template.type || "mf");
@@ -9348,7 +9353,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         id:isEditing ? item?.id : genId(),
         type:iType,
         name:name.trim(),
-        folioNo:iType==="mf"?folioNo.trim():"",
+        folioNo:hasFolio?folioNo.trim():"",
         amount:amt,
         currentValue:amt,
         freq:freq||"",
@@ -9361,12 +9366,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         transactionRef:transactionRef.trim()||null,
       };
       const folioKey = normalizeVendorText(folioNo);
-      const shouldUpdateWholeFolio = allowStartDateEdit && iType==="mf" && folioKey;
+      const shouldUpdateWholeFolio = allowStartDateEdit && hasFolio && folioKey;
       setInvestments(p=>{
         if(!isEditing) return [nextItem,...p];
         return p.map(inv=>{
           const sameItem = String(inv.id)===String(nextItem.id);
-          const sameFolio = shouldUpdateWholeFolio && String(inv.type||"mf")==="mf" && normalizeVendorText(inv.folioNo)===folioKey;
+          const sameFolio = shouldUpdateWholeFolio && String(inv.type||"mf")===iType && normalizeVendorText(inv.folioNo)===folioKey;
           if(sameItem) return nextItem;
           if(sameFolio) return { ...inv, startDate:resolvedStartDate };
           return inv;
@@ -9383,7 +9388,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         accId:paymentAccId,
         investType:iType,
         investFreq:freq||"",
-        investFolio:iType==="mf"?folioNo.trim():"",
+        investFolio:hasFolio?folioNo.trim():"",
         investStartDate:resolvedStartDate,
         investNav:metricValue,
         catId:null,
@@ -9401,7 +9406,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         return exists
           ? prev.map(txn=>{
               const sameTxn = String(txn.id)===String(resolvedTxnId);
-              const sameFolioTxn = shouldUpdateWholeFolio && String(txn.type)==="investment" && normalizeVendorText(txn.investFolio)===folioKey;
+              const sameFolioTxn = shouldUpdateWholeFolio && String(txn.type)==="investment" && (txn.investType||"mf")===iType && normalizeVendorText(txn.investFolio)===folioKey;
               if(sameTxn) return { ...txn, ...nextTxn };
               if(sameFolioTxn) return { ...txn, investStartDate:resolvedStartDate };
               return txn;
@@ -9418,15 +9423,15 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             <button onClick={closeModal} style={{ background:T.pill,border:"none",color:T.sub,borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:16,fontFamily:"Inter,sans-serif" }}>✕</button>
           </div>
           <div style={{ display:"flex",flexDirection:"column",gap:12 }}>
-            <InvestmentTypeChips value={iType} onChange={setIType} />
+            <InvestmentTypeChips value={iType} onChange={t=>{ if(t!==iType) setFolioNo(""); setIType(t); }} />
             <input style={inp} placeholder="Name e.g. Axis Bluechip SIP" value={name} onChange={e=>setName(e.target.value)}/>
-            {iType==="mf"&&<>
+            {hasFolio&&<>
               <div style={{ position:"relative" }}>
-                <input style={inp} placeholder="Type folio to reuse fund defaults" value={folioNo} onChange={e=>{ setFolioNo(e.target.value); setShowFolioSuggestions(true); }} onFocus={()=>setShowFolioSuggestions(true)} onBlur={()=>setTimeout(()=>setShowFolioSuggestions(false),150)}/>
+                <input data-testid="invest-folio" style={inp} placeholder={iType==="mf"?"Type folio to reuse fund defaults":"Type account no. to reuse defaults"} value={folioNo} onChange={e=>{ setFolioNo(e.target.value); setShowFolioSuggestions(true); }} onFocus={()=>setShowFolioSuggestions(true)} onBlur={()=>setTimeout(()=>setShowFolioSuggestions(false),150)}/>
                 {showFolioSuggestions && investmentSuggestions.length>0 && (
                   <div style={{ position:"absolute",top:"100%",left:0,right:0,background:T.card,border:`1px solid ${T.border}`,borderRadius:8,zIndex:1000,boxShadow:"0 6px 14px rgba(0,0,0,0.18)",maxHeight:180,overflowY:"auto" }}>
                     {investmentSuggestions.map(template=>(
-                      <button key={template.key} onMouseDown={e=>e.preventDefault()} onClick={()=>applyInvestmentTemplate(template)} style={{ width:"100%",padding:"9px 10px",background:"none",border:"none",borderBottom:`1px solid ${T.border}`,textAlign:"left",cursor:"pointer",fontFamily:"Inter,sans-serif" }}>
+                      <button key={template.key} data-testid="invest-folio-option" onMouseDown={e=>e.preventDefault()} onClick={()=>applyInvestmentTemplate(template)} style={{ width:"100%",padding:"9px 10px",background:"none",border:"none",borderBottom:`1px solid ${T.border}`,textAlign:"left",cursor:"pointer",fontFamily:"Inter,sans-serif" }}>
                         <div style={{ color:T.text,fontSize:12,fontWeight:700 }}>{template.label}</div>
                         <div style={{ color:T.sub,fontSize:10 }}>{template.amount?`${sym}${fmt(template.amount)}`:""}{template.freq?` · ${investmentFreqLabel(template.freq)}`:""}{template.accId?` · ${getAcc(template.accId).name}`:""}</div>
                       </button>
@@ -9434,7 +9439,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   </div>
                 )}
               </div>
-              <div style={{ color:T.sub,fontSize:10 }}>If the same fund uses the same folio number, Arth can group those SIPs together and auto-fill its defaults.</div>
+              <div style={{ color:T.sub,fontSize:10 }}>{iType==="mf"?"If the same fund uses the same folio number, Arth can group those SIPs together and auto-fill its defaults.":"If it is the same account number, Arth groups those deposits together and auto-fills the amount, frequency, paying account and start date."}</div>
             </>}
             <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
               <div>
@@ -16019,6 +16024,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "Statement messages now show the ₹ on every amount (lines, Sum, totals, the category break-up) with Indian digit grouping, for example Milk - ₹70 and Total = ₹1,18,080.",
             "Fixed: on a statement, an entry where you gave items to a GROUP (not to a person) showed its category or just the vendor; it now shows those items with their amounts, like items given to a person.",
             "Edit a bill in one tap: on a provider account's page (Plan > Billers > the provider), each bill in the list now has its own Edit button next to it, and so does the open bill, so you no longer have to open the bill and then tap Edit.",
+            "Add investment: a PPF or a Fixed Deposit now has an Account no. box with the list of your existing PPFs or Deposits, like Folio No. for a mutual fund. Tap one and it fills the name, amount, frequency, paying account and start date.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",
             "Outlook, tidied: the repeated Budget and Payments links, the second Available cash and the third Buffer are gone; What changed since yesterday moved to Money, under net worth. Possible duplicate payments (same amount, dates within a week, same words in the name) are now reported in Notifications: tap it and Outlook shows only those pairs to check, with These are different. Nothing is deleted for you.",
             "Fingerprint unlock (Android app, Settings): touch the sensor instead of typing the PIN. Off by default; turning it on asks for your fingerprint once. The phone is asked up to 4 times, then only the PIN is left (at once if you choose the PIN). The lock-out after 5 wrong PINs is unchanged. Arth never stores the fingerprint; the phone keeps it.",
