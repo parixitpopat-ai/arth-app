@@ -16018,6 +16018,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "Fixed: in Edit Bill the small Bill date / Due date / Payment date strip showed the bill's saved bill date while you changed the Bill Date field, so it could disagree with the field (the due date already followed it). It now follows the field.",
             "Statement messages now show the ₹ on every amount (lines, Sum, totals, the category break-up) with Indian digit grouping, for example Milk - ₹70 and Total = ₹1,18,080.",
             "Fixed: on a statement, an entry where you gave items to a GROUP (not to a person) showed its category or just the vendor; it now shows those items with their amounts, like items given to a person.",
+            "Edit a bill in one tap: on a provider account's page (Plan > Billers > the provider), each bill in the list now has its own Edit button next to it, and so does the open bill, so you no longer have to open the bill and then tap Edit.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",
             "Outlook, tidied: the repeated Budget and Payments links, the second Available cash and the third Buffer are gone; What changed since yesterday moved to Money, under net worth. Possible duplicate payments (same amount, dates within a week, same words in the name) are now reported in Notifications: tap it and Outlook shows only those pairs to check, with These are different. Nothing is deleted for you.",
             "Fingerprint unlock (Android app, Settings): touch the sensor instead of typing the PIN. Off by default; turning it on asks for your fingerprint once. The phone is asked up to 4 times, then only the PIN is left (at once if you choose the PIN). The lock-out after 5 wrong PINs is unchanged. Arth never stores the fingerprint; the phone keeps it.",
@@ -18476,6 +18477,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     };
 
     const rowBtn = { width: "100%",display: "flex",justifyContent: "space-between",alignItems: "center",minHeight: 56,padding: "12px 14px",background: T.card,border: `1px solid ${T.border}`,borderRadius: 14,cursor: "pointer",textAlign: "left",fontFamily: "Inter,sans-serif",marginBottom: 8 };
+    // An Edit button right next to each bill in the lists below, so a bill is edited in ONE tap (it used to be: tap the bill, then Edit on its sheet). Not for a card statement.
+    const editBillBtn = b => (b.isCcStatement ? null : <button type="button" data-testid={`conn-bill-edit-${b.id}`} aria-label={`Edit ${getBillPeriodLabel(b) || b.name}`} onClick={() => setEditingBill(b)} style={{ flexShrink: 0,minWidth: 64,background: T.accentSoft,border: `1px solid ${T.accent}33`,borderRadius: 14,color: T.accent,fontWeight: 800,fontSize: 12,cursor: "pointer",fontFamily: "Inter,sans-serif" }}>✏️ Edit</button>);
 
     // ── B3/B6 — All bills, tabbed (To pay / Paid / All), grouped by year, newest first.
     if (subView === "allBills") {
@@ -18513,7 +18516,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 const badge = getBillBadge(b, contributions);
                 const badgeText = getBadgeText(badge, b);
                 return (
-                  <button key={b.id} data-testid={`conn-bill-row-${b.id}`} onClick={() => setViewingBillId(b.id)} style={{ ...rowBtn,border: `1px solid ${badge.kind === "overdue" ? T.danger + "55" : T.border}` }}>
+                  <div key={b.id} style={{ display: "flex",gap: 8,alignItems: "stretch",marginBottom: 8 }}>
+                  <button data-testid={`conn-bill-row-${b.id}`} onClick={() => setViewingBillId(b.id)} style={{ ...rowBtn,flex: 1,width: "auto",minWidth: 0,marginBottom: 0,border: `1px solid ${badge.kind === "overdue" ? T.danger + "55" : T.border}` }}>
                     <span style={{ minWidth: 0 }}>
                       <span style={{ display: "block",color: T.text,fontSize: 13,fontWeight: 800 }}>{getBillPeriodLabel(b) || b.name}</span>
                       <span style={{ display: "block",color: T.sub,fontSize: 11,marginTop: 2 }}>{b.status === "paid" ? `Paid ${formatShortDate(b.paidDate) || b.paidDate || ""}` : `Due ${formatShortDate(b.dueDate) || b.dueDate || "—"}`}</span>
@@ -18523,6 +18527,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       <span style={{ display: "block",color: badge.kind === "overdue" ? T.danger : badge.kind === "paid" ? T.success : T.warn,fontSize: 10,fontWeight: 700,marginTop: 2 }}>{badgeText.text}</span>
                     </span>
                   </button>
+                  {editBillBtn(b)}
+                  </div>
                 );
               })}
             </div>
@@ -18629,7 +18635,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 <div style={{ color: T.text,fontSize: 20,fontWeight: 900 }}>{sym}{fmt(openBadge.balance.amount)}</div>
                 {openBadge.balance.paid > 0 && <div style={{ color: T.sub,fontSize: 11,marginTop: 2 }}>{sym}{fmt(openBadge.balance.paid)} of {sym}{fmt(openBadge.balance.amount)}</div>}
                 <div style={{ color: openBadge.kind === "overdue" ? T.danger : T.warn,fontSize: 11,fontWeight: 800,marginTop: 4 }}>{openBadge.kind === "overdue" ? "Overdue" : openBadge.balance.status === "partial" ? "Partially paid" : "Due"}</div>
-                <button data-testid="conn-record-payment" onClick={() => { setMarkingBillPaid(openBill); }} style={{ width: "100%",marginTop: 10,background: T.accent,border: "none",borderRadius: 12,padding: "11px",cursor: "pointer",fontSize: 13,fontWeight: 800,color:T.accentInk,fontFamily: "Inter,sans-serif" }}>Record payment {sym}{fmt(openBadge.balance.remaining)}</button>
+                <div style={{ display: "flex",gap: 8,marginTop: 10 }}><button data-testid="conn-record-payment" onClick={() => { setMarkingBillPaid(openBill); }} style={{ flex: 1,background: T.accent,border: "none",borderRadius: 12,padding: "11px",cursor: "pointer",fontSize: 13,fontWeight: 800,color:T.accentInk,fontFamily: "Inter,sans-serif" }}>Record payment {sym}{fmt(openBadge.balance.remaining)}</button>{editBillBtn(openBill)}</div>
               </div>
             )}
 
@@ -18640,7 +18646,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             {recentPaid.map(b => {
               const badge = getBillBadge(b, contributions);
               return (
-                <button key={b.id} onClick={() => setViewingBillId(b.id)} style={rowBtn}>
+                <div key={b.id} style={{ display: "flex",gap: 8,alignItems: "stretch",marginBottom: 8 }}>
+                <button data-testid={`conn-recent-bill-${b.id}`} onClick={() => setViewingBillId(b.id)} style={{ ...rowBtn,flex: 1,width: "auto",minWidth: 0,marginBottom: 0 }}>
                   <span style={{ minWidth: 0 }}>
                     <span style={{ display: "block",color: T.text,fontSize: 13,fontWeight: 700 }}>{getBillPeriodLabel(b) || b.name}</span>
                     <span style={{ display: "block",color: T.sub,fontSize: 11,marginTop: 2 }}>Paid {formatShortDate(b.paidDate) || b.paidDate || ""}</span>
@@ -18650,6 +18657,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                     <span style={{ display: "block",color: T.success,fontSize: 10,fontWeight: 700,marginTop: 2 }}>Paid</span>
                   </span>
                 </button>
+                {editBillBtn(b)}
+                </div>
               );
             })}
             <button onClick={() => setSubView("allBills")} style={{ width: "100%",background: "none",border: "none",color: T.accent,fontSize: 12,fontWeight: 700,cursor: "pointer",textAlign: "right",padding: "4px 0 14px" }}>All bills · {allOpenOrPaidCount} ›</button>
