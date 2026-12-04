@@ -291,7 +291,7 @@ import { startParts, partsFromTxn, payPartsStatus, toPaymentLines } from "./doma
 import { planStatementBillFromPdf } from "./domain/cards/statementFromPdf";
 import { applyDuplicateMerge, undoDuplicateMerge } from "./domain/imports/duplicatePairs";
 import { applyBalanceMatch, undoBalanceMatch } from "./domain/imports/statementBalances";
-import { applyMerges, undoImportBatch } from "./domain/imports/buildImport";
+import { applyMerges, undoImportBatch, canTakeAnotherLink } from "./domain/imports/buildImport";
 import { validateFill, normalizeFill } from "./domain/vehicles/fuelFills";
 import { planUndo as planInvoiceUndo } from "./domain/invoices/invoiceImport";
 import Chip from "./components/Chip";
@@ -19394,7 +19394,14 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 {hit&&<div data-testid="sms-hit-note" style={{ color:T.warn,fontSize:11,marginTop:6 }}>{hit.isPersonPayback?`You already recorded paying ${hit.merchant||"them"} back (${formatShortDate(hit.date)||hit.date}). Link it so this message is not counted twice.`:`Looks like your entry “${hit.merchant||hit.desc||"entry"}” (${formatShortDate(hit.date)||hit.date}). Link it instead of adding a copy.`}</div>}
                 {sugName&&<div data-testid="sms-settle-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Paying back {sugName}? You owe {sugName} {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
                 <div style={{ display:"flex",gap:6,marginTop:8,flexWrap:"wrap" }}>
-                  {hit&&<button data-testid="sms-link" onClick={()=>{ setTxns(prev=>applyMerges(prev,[{ txnId:it.matchId,row:it.row }],{ batchId:genId() })); setToast({ message:"Linked to your entry" }); }} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Link to it</button>}
+                  {hit&&<button data-testid="sms-link" onClick={()=>{
+                    // An entry takes one bank-message link. If this one already has its link, Link adds nothing; the person has still said "this message is that entry",
+                    // so the card is cleared either way and the message says which happened (it used to say "Linked" while nothing changed and the card stayed).
+                    const linkable = canTakeAnotherLink(hit);
+                    if(linkable) setTxns(prev=>applyMerges(prev,[{ txnId:it.matchId,row:it.row }],{ batchId:genId() }));
+                    smsInbox.done(it.id);
+                    setToast({ message: linkable ? "Linked to your entry" : "That entry is already linked to another bank message. This message is cleared." });
+                  }} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Link to it</button>}
                   {sugName&&<button data-testid="sms-settle" onClick={()=>{ setPaybackTarget({ personId:sugId, groupId:null, sms:it }); onClose(); }} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Settle with {sugName}</button>}
                   <button data-testid="sms-accept" onClick={openForm} style={{ background:hit?T.input:T.accent,border:hit?`1px solid ${T.border}`:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:hit?T.text:T.accentInk,fontFamily:"Inter,sans-serif" }}>{hit?"Add anyway":"Accept"}</button>
                   <button data-testid="sms-discard" onClick={()=>smsInbox.discard(it.id)} style={{ background:T.input,border:`1px solid ${T.border}`,borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.sub,fontFamily:"Inter,sans-serif" }}>Discard</button>

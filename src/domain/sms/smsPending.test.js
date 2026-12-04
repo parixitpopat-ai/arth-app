@@ -50,3 +50,41 @@ test("a message that names nobody keeps its text OUT of the name; a masked 6-dig
   const dr = toPendingItems([{ id: "q2", body: "Your A/c XX3456 is debited by Rs. 90.00 on 12/11/26", date: 1 }], acc).items[0];
   assert.equal(dr.desc, "Bank debit"); assert.equal(draftFor(dr, acc, new Map()).prefill.who, "");
 });
+
+// ── A UPI mandate / autopay (SIP, EMI) message repeats the same "UPI Ref" every month ──────────────────────────────────────────────
+// Last month's SIP already carries that number, so the reference pointed the bell at LAST month's entry: Link did nothing (an entry takes one link)
+// and the card never went away. The entry added for this month, on the message's own date, is the payment.
+const SIP = msg("sip-dec", "Your a/c ending XXXXXXXX456 is debited by Rs. 5000.00 on 04-12-26; AXIS MF credited. UPI Ref 512345678901. Not you? Call 1800", Date.UTC(2026, 11, 4));
+const sipItem = () => toPendingItems([SIP], accounts).items[0];
+const lastMonth = extra => ({ id: "nov", type: "investment", accId: "idfc", amount: 5000, date: "2026-11-04", desc: "Axis MF", transactionRef: "512345678901", ...extra });
+const thisMonth = { id: "dec", type: "investment", accId: "idfc", amount: 5000, date: "2026-12-04", desc: "Axis MF" };
+
+test("repeating mandate reference, last month's entry already linked: this month's entry is offered (not last month's, and the message is not dropped as 'saved')", () => {
+  const it = sipItem();
+  assert.equal(it.ref, "512345678901");
+  const st = itemStatuses([it], { txns: [lastMonth({ importKey: "idfc|nov-message" }), thisMonth], accounts })[0];
+  assert.equal(st.status, "match"); assert.equal(st.matchId, "dec");
+});
+test("repeating mandate reference, last month's entry not linked: this month's entry is offered, so Link never attaches December's message to November", () => {
+  const st = itemStatuses([sipItem()], { txns: [lastMonth(), thisMonth], accounts })[0];
+  assert.equal(st.status, "match"); assert.equal(st.matchId, "dec");
+});
+test("after Link the card is finished: the entry now carries the message's key", async () => {
+  const { applyMerges } = await import("../imports/buildImport.js");
+  const it = sipItem(); let txns = [lastMonth({ importKey: "idfc|nov-message" }), thisMonth];
+  const st = itemStatuses([it], { txns, accounts })[0];
+  txns = applyMerges(txns, [{ txnId: st.matchId, row: it.row }], { batchId: "b1" });
+  assert.equal(txns.find(t => t.id === "dec").importKey, it.importKey);
+  assert.equal(txns.find(t => t.id === "nov").importKey, "idfc|nov-message");     // last month's entry untouched
+  assert.equal(itemStatuses([it], { txns, accounts })[0].status, "saved");
+});
+test("unchanged: a real reference on an entry dated days away is still that payment when nothing on the message's date fits", () => {
+  const st = itemStatuses([sipItem()], { txns: [lastMonth({ date: "2026-11-28" })], accounts })[0];
+  assert.equal(st.status, "match"); assert.equal(st.matchId, "nov");
+  const seen = itemStatuses([sipItem()], { txns: [lastMonth({ importKey: "idfc|nov-message" })], accounts })[0];
+  assert.equal(seen.status, "saved");                                            // already in the books under that reference, nothing closer: dropped as before
+});
+test("unchanged: an entry on the message's date that carries the same reference is matched directly", () => {
+  const st = itemStatuses([sipItem()], { txns: [{ ...thisMonth, transactionRef: "512345678901" }], accounts })[0];
+  assert.equal(st.status, "match"); assert.equal(st.matchId, "dec");
+});
