@@ -33,8 +33,16 @@ await tap(T("conn-bill-edit-b1"));
 const saveVisible = await T("edit-bill-save").count();
 const nameField = await p.locator('input[value="Common Meter Electricity Bill"]').count();
 rec("E3 one tap on that Edit opens the Edit Bill form for THAT bill (the September one: amount 7039.46)", saveVisible === 1 && nameField >= 1 && (await p.locator('input[value="7039.46"]').count()) >= 1, { saveVisible, nameField });
+const onTop = await T("edit-bill-save").evaluate(el => { el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return Boolean(top) && el.contains(top); });
+rec("E3b the form is really ON TOP of the account page and can be tapped (not just present behind it)", onTop === true, onTop);
 rec("E4 it took 4 taps from Home (Payments, Billers, the account, Edit)", taps === 4, taps);
 await p.screenshot({ path: "/tmp/claude-0/-home-claude-repo/271b6b7c-7f32-56d9-9a55-d75ca8158c50/scratchpad/edit-form.png" });
+// change something and save: the bill is updated, and we are back on the account's page
+await p.locator('input[value="Common Meter Electricity Bill"]').first().fill("Common Meter Edited Bill");
+await T("edit-bill-save").dispatchEvent("click"); await p.waitForTimeout(900);
+const saved = await p.evaluate(() => (JSON.parse(localStorage.getItem("arth_bills") || "[]").find(x => x.id === "b1") || {}).name);
+rec("E7 saving updates THAT bill and returns to the account's page (its Edit buttons are back in view)", saved === "Common Meter Edited Bill" && (await T("edit-bill-save").count()) === 0 && (await T("conn-bill-edit-b1").count()) === 1, { saved });
+await T("conn-bill-edit-b2").dispatchEvent("click"); await p.waitForTimeout(700);
 await T("edit-bill-save").locator("xpath=preceding-sibling::button").first().dispatchEvent("click"); await p.waitForTimeout(800);
 // the All bills list has the Edit buttons too, and a bill's own row still opens its sheet, as before
 await p.getByText(/All bills · \d+/).first().dispatchEvent("click"); await p.waitForTimeout(700);
