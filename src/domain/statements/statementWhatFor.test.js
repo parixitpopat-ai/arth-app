@@ -71,3 +71,23 @@ test("SW5 without name lookups nothing breaks: entries with no items simply have
   const items = buildGroupExpenseList({ groupId: "g1", memberIds: ["x"], meId: null, from: "2026-11-01", to: "2026-11-30", nameOf, txns: TXNS, bills: [] }).items;
   assert.equal(items.find(i => i.id === "t3").what, undefined);
 });
+
+import { plainAmount } from "../person/statementMessage.js";
+test("SY1 amounts in a message carry the ₹ when asked, grouped the Indian way; without a symbol they are as before", () => {
+  assert.equal(plainAmount(1687, { symbol: "₹", group: true }), "₹1,687");
+  assert.equal(plainAmount(118080, { symbol: "₹", group: true }), "₹1,18,080");
+  assert.equal(plainAmount(19347.4, { symbol: "₹", group: true }), "₹19,347.40");
+  assert.equal(plainAmount(0.5, { symbol: "₹", group: true }), "₹0.50");
+  assert.equal(plainAmount(1687), "1687"); assert.equal(plainAmount(838.4), "838.40");
+});
+test("SY2 the group message and the simple message put ₹ on every amount: lines, Sum, totals and the category break-up", () => {
+  const items = gl().items.map(i => ({ ...i, on: true }));
+  const msg = buildGroupExpenseMessage(items, { groupName: "G", from: "2026-11-01", to: "2026-11-30", showNames: false, symbol: "₹", breakup: { rows: [{ name: "Groceries", amount: 485, pct: 33.2 }] } });
+  assert.match(msg, /Xena - Milk 1 L - ₹70\nXena - Bread - ₹45\nXena - Paneer - ₹110\n/);
+  assert.match(msg, /Sum - ₹1,463/); assert.match(msg, /Groceries - ₹485 \(33\.2%\)/);
+  assert.doesNotMatch(msg, / - \d/);                                         // no amount without the symbol
+  const st = buildPersonStatement({ personId: "x", txns: TXNS, bills: [], from: "2026-11-01", to: "2026-11-30", nameOf, ...lk });
+  const simple = buildSimpleMessage(statementLines(st).map(l => ({ ...l, on: true })), { symbol: "₹" });
+  assert.match(simple, /Milk 1 L - ₹70\n/); assert.match(simple, /Total = ₹1,463/);
+  assert.doesNotMatch(buildSimpleMessage(statementLines(st).map(l => ({ ...l, on: true }))), /₹/);
+});

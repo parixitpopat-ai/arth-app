@@ -37,7 +37,7 @@ export default function PersonStatementSheet({ T, sym = "₹", fmt = n => Number
   const recon = useMemo(() => (st && to >= today ? reconcileWithPosition(st, { txns, bills, meId }) : null), [st, to, today, txns, bills, meId]);
   const lines = useMemo(() => (st ? statementLines(st) : []), [st]);
   const isOn = l => (l.key in overrides ? overrides[l.key] : l.ticked);
-  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, detail });
+  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, detail, symbol: sym });
   const message = !st ? "" : mode === "simple" ? simpleMessage : buildStatementMessage(st, { name: person.name, sym, fmt, upiHandle });
   const untied = st ? st.payments.some(p => p.applied.some(a => a.noBill)) : false;
   const choose = id => { setPreset(id); setFrom(P[id].from); setTo(P[id].to); setStatus(""); setOverrides({}); };

@@ -52,7 +52,7 @@ export default function FamilyStatementSheet({ T, sym = "₹", fmt = n => Number
   const fam = useMemo(() => (from && to && from <= to && memberIds.length ? buildFamilyStatement({ memberIds, groupId: group.id, txns, bills, billerAccounts, from, to, nameOf, labelOf, subLabel: lk.subLabel, catName: lk.catName }) : null), [memberIds, group.id, txns, bills, from, to, people, billerAccounts, lk]);   // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useMemo(() => (fam ? familyLines(fam, nameOf) : []), [fam]);   // eslint-disable-line react-hooks/exhaustive-deps
   const isOn = l => (l.key in overrides ? overrides[l.key] : l.ticked);
-  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, withNames: true, detail });
+  const simpleMessage = buildSimpleMessage(lines.map(l => ({ ...l, on: isOn(l) })), { upiHandle, withNames: true, detail, symbol: sym });
   const exAll = useMemo(() => (from && to && from <= to ? buildGroupExpenseList({ groupId: group.id, groupName: group.name, groupNameOf: gid => (groups.find(x => String(x.id) === String(gid)) || {}).name || "", memberIds, meId: inGroup ? meId : null, includePeople: withPeople, txns, bills, billerAccounts, from, to, nameOf, subLabel: lk.subLabel, catName: lk.catName }) : null), [memberIds, group.id, txns, bills, billerAccounts, from, to, people, withPeople, lk]);   // eslint-disable-line react-hooks/exhaustive-deps
   const cardBalance = cardParts ? Math.round((Object.values(cardParts.byPerson || {}).reduce((a, v) => a + Number(v || 0), 0) + Number(cardParts.group || 0)) * 100) / 100 : null;
   const ex = useMemo(() => {
@@ -69,7 +69,7 @@ export default function FamilyStatementSheet({ T, sym = "₹", fmt = n => Number
     if (!onlyMine) return buildCategoryBreakup(on, cats);
     return buildCategoryBreakup(on.map(i => { const mine = (i.parts || []).filter(pt => pt.personId != null && String(pt.personId) === String(meId)).reduce((s, pt) => s + pt.amount, 0); if (!(mine > 0) || !(i.total > 0)) return null; const r = mine / i.total; return { ...i, categories: i.categories.map(c => ({ ...c, amount: Math.round(c.amount * r * 100) / 100 })) }; }).filter(Boolean), cats);
   }, [ex, exOff, cats, onlyMine]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const exMessage = ex ? buildGroupExpenseMessage(exItems, { onlyUnpaid, groupName: group.name, from, to, upiHandle, meId: inGroup ? meId : null, onlyPersonId: inGroup && onlyMine && showNames ? meId : null, showNames, breakup: withBreakup ? breakup : null, detail }) : "";
+  const exMessage = ex ? buildGroupExpenseMessage(exItems, { onlyUnpaid, groupName: group.name, from, to, upiHandle, meId: inGroup ? meId : null, onlyPersonId: inGroup && onlyMine && showNames ? meId : null, showNames, breakup: withBreakup ? breakup : null, detail, symbol: sym }) : "";
   const message = mode === "expenses" ? exMessage : !fam ? "" : mode === "simple" ? simpleMessage : buildFamilyMessage(fam, { groupName: group.name, nameOf, sym, fmt, upiHandle });
   const owed = fam ? fam.closing : 0;
   const choose = id => { setPreset(id); setFrom(P[id].from); setTo(P[id].to); setStatus(""); setOverrides({}); setExOff({}); };

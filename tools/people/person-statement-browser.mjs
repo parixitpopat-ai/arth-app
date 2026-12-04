@@ -52,15 +52,15 @@ try {
   const lines0 = await T("sel-line").allInnerTexts();
   rec("L1 the default view is a tick-list of Ravi's items at what is still due (5 items), each ticked", lines0.length === 5 && (await T("sel-check").evaluateAll(els => els.every(e => e.checked))), lines0.map(x => x.replace(/\s+/g, " ")));
   const m0 = await T("stmt-message").innerText();
-  rec("L2 the message is exactly Item - amount lines and a total (₹4,500 = his balance), then the UPI line", m0 === ["Plumber - 800", "Transferred from Guru - 150", "July Electricity Bill - 2000", "July Water Bill - 350", "August Maintenance: lift service - 1200", "", "Total = 4500", "Pay to: sample@upi"].join("\n"), m0);
+  rec("L2 the message is exactly Item - amount lines and a total (₹4,500 = his balance), then the UPI line", m0 === ["Plumber - ₹800", "Transferred from Guru - ₹150", "July Electricity Bill - ₹2,000", "July Water Bill - ₹350", "August Maintenance: lift service - ₹1,200", "", "Total = ₹4,500", "Pay to: sample@upi"].join("\n"), m0);
   rec("L3 a part-paid item says so (Water: ₹650 already paid of ₹1,000)", /₹650(\.00)? already paid of ₹1,000(\.00)?/.test(lines0.join(" ").replace(/\s+/g, " ")), {});
   await T("sel-check").first().uncheck(); await page.waitForTimeout(300);
   const m1 = await T("stmt-message").innerText();
-  rec("L4 unticking an item drops it from the message and the total (Plumber out: ₹3,700)", !/Plumber/.test(m1) && /Total = 3700/.test(m1), m1);
+  rec("L4 unticking an item drops it from the message and the total (Plumber out: ₹3,700)", !/Plumber/.test(m1) && /Total = ₹3,700/.test(m1), m1);
   await T("sel-none").click(); await page.waitForTimeout(300);
   rec("L5 with nothing ticked there is no message and no Share button, and it says so", (await T("stmt-message").count()) === 0 && (await T("stmt-share").count()) === 0 && (await T("stmt-none-ticked").count()) === 1, {});
   await T("sel-all").click(); await page.waitForTimeout(300);
-  rec("L6 All brings everything back", /Total = 4500/.test(await T("stmt-message").innerText()), {});
+  rec("L6 All brings everything back", /Total = ₹4,500/.test(await T("stmt-message").innerText()), {});
   await full();
   const body = await text();
   rec("S2 charges are grouped by bill type, with the bill date, due date and reading period", /July Electricity Bill/.test(body) && /July Water Bill/.test(body) && /Society Maintenance/.test(body) && /July Electricity Bill, 10 Jun – 25 Jul/.test(body) && /Bill 27 Jul · due 9 Sep/.test(body), body.slice(body.indexOf("Statement from"), body.indexOf("Statement from") + 300));

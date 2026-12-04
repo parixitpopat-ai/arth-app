@@ -17,11 +17,12 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
  *  @param {{meId?:any, onlyPersonId?:any, showNames?:boolean}} o  meId: the person using Arth is listed first; onlyPersonId: leave everyone else's parts out;
  *    showNames false: no names at all, just the month's lines "Item - amount" and the Sum (what is sent to a family the person is not part of)
  *  @returns {string} "" when nothing is ticked */
-export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiHandle = "", breakup = null, meId = null, onlyPersonId = null, showNames = true, onlyUnpaid = false, detail = "smart" } = {}) {
+export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiHandle = "", breakup = null, meId = null, onlyPersonId = null, showNames = true, onlyUnpaid = false, detail = "smart", symbol = "" } = {}) {
+  const pa = n => plainAmount(n, { symbol, group: Boolean(symbol) });   // amounts, with the currency symbol when one is given
   const chosen = (items || []).filter(i => i.on && (onlyPersonId == null || (i.parts || []).some(pt => pt.personId != null && String(pt.personId) === String(onlyPersonId)))).slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.key).localeCompare(String(b.key)));
   if (!chosen.length) return "";
   const P = n => Math.round((Number(n) || 0) * 100);
-  const ml = (w, o) => messageLines(detail === "vendor" ? null : w, { ...o, plainAmount });   // what it was for (items, else sub-category, else category) instead of the vendor; "vendor" keeps the short message
+  const ml = (w, o) => messageLines(detail === "vendor" ? null : w, { ...o, plainAmount: pa });   // what it was for (items, else sub-category, else category) instead of the vendor; "vendor" keeps the short message
   const years = new Set(chosen.map(i => i.date.slice(0, 4)));
   const months = [];
   for (const i of chosen) { const k = i.date.slice(0, 7); let m = months[months.length - 1]; if (!m || m.key !== k) { m = { key: k, items: [] }; months.push(m); } m.items.push(i); }
@@ -32,7 +33,7 @@ export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiH
     if (!showNames) {   // one plain list for the month: no person, no heading
       const lines = [label]; let sum = 0;
       for (const i of m.items) { const w = mergeWhat((i.parts || []).filter(pt => onlyPersonId == null || (pt.personId != null && String(pt.personId) === String(onlyPersonId))).map(pt => pt.what)); lines.push(...ml(w, { title: `${i.title}${i.payer === "not paid yet" ? " (not paid yet)" : ""}`, amount: i.total, prefix: i.soloName ? `${i.soloName} - ` : "" })); sum += P(i.total); }   // a vendor expense that belongs to one person carries their name: "Person B - Vendor - amount"
-      lines.push(`Sum - ${plainAmount(sum / 100)}`); blocks.push(lines); all += sum; continue;
+      lines.push(`Sum - ${pa(sum / 100)}`); blocks.push(lines); all += sum; continue;
     }
     const who = new Map();   // person key -> { name, lines, paise }
     for (const i of m.items) {
@@ -51,14 +52,14 @@ export function buildGroupExpenseMessage(items, { groupName = "", from, to, upiH
     let sum = 0;
     for (const g of order) {
       lines.push(`${g.name} - expenses`, ...g.lines);
-      if (many) lines.push(`Sum - ${plainAmount(g.paise / 100)}`, "");
+      if (many) lines.push(`Sum - ${pa(g.paise / 100)}`, "");
       sum += g.paise;
     }
-    if (many) lines.push(`${label} total - ${plainAmount(sum / 100)}`); else lines.push(`Sum - ${plainAmount(sum / 100)}`);
+    if (many) lines.push(`${label} total - ${pa(sum / 100)}`); else lines.push(`Sum - ${pa(sum / 100)}`);
     blocks.push(lines); all += sum;
   }
-  if (months.length > 1) blocks.push([`PTD total - ${plainAmount(all / 100)}`]);
-  if (breakup && breakup.rows && breakup.rows.length) blocks.push(["By category:", ...breakup.rows.map(r => `${r.name} - ${plainAmount(r.amount)} (${r.pct}%)`)]);
+  if (months.length > 1) blocks.push([`PTD total - ${pa(all / 100)}`]);
+  if (breakup && breakup.rows && breakup.rows.length) blocks.push(["By category:", ...breakup.rows.map(r => `${r.name} - ${pa(r.amount)} (${r.pct}%)`)]);
   if (upiHandle) blocks.push([`Pay to: ${upiHandle}`]);
   return blocks.map(b => b.join("\n")).join("\n\n");
 }

@@ -39,14 +39,14 @@ const onscreen = (await T("fam-exp-line").allInnerTexts()).map(x => x.replace(/\
 rec("G1 on screen, the first entry leads with Xena's three items and their amounts (not the Soap); the vendor is the small grey line", onscreen.some(l => /^Milk 1 L ₹70 Bread ₹45 Paneer ₹110 Blinkit/.test(l) && !/Soap/.test(l)), onscreen[0]);
 rec("G2 the others lead with the sub-category, then the category (Lifestyle), and the cash one keeps its vendor name", onscreen.some(l => /^Dairy Blinkit/.test(l)) && onscreen.some(l => /^Lifestyle Amazon/.test(l)) && onscreen.some(l => /^Cash to vendor/.test(l) && !/Groceries|Lifestyle/.test(l)), onscreen.slice(1));
 const msg = await T("fam-message").innerText();
-rec("G3 the message has one line per item with its amount, then the sub-category, the category, and the vendor only for the entry with nothing else, with no Blinkit or Amazon", /Xena - Milk 1 L - 70\nXena - Bread - 45\nXena - Paneer - 110\nXena - Dairy - 260\nXena - Lifestyle - 678\nXena - Cash to vendor - 300/.test(msg) && !/Blinkit|Amazon|Soap/.test(msg.split("By category")[0]), msg);
+rec("G3 the message has one line per item with its amount, then the sub-category, the category, and the vendor only for the entry with nothing else, with no Blinkit or Amazon", /Xena - Milk 1 L - ₹70\nXena - Bread - ₹45\nXena - Paneer - ₹110\nXena - Dairy - ₹260\nXena - Lifestyle - ₹678\nXena - Cash to vendor - ₹300/.test(msg) && !/Blinkit|Amazon|Soap/.test(msg.split("By category")[0]), msg);
 const gm = await T("fam-message").innerText();
-rec("G3b something tagged to the group and to Sachin, who is not on its member list, is in the statement in his name, at ₹500", /Sachin - Plumber - 500/.test(gm) && (await T("fam-exp-line").count()) === 5, gm);
+rec("G3b something tagged to the group and to Sachin, who is not on its member list, is in the statement in his name, at ₹500", /Sachin - Plumber - ₹500/.test(gm) && (await T("fam-exp-line").count()) === 5, gm);
 await T("fam-detail-vendor").click(); await p.waitForTimeout(300);
 const short = await T("fam-message").innerText();
-rec("G4 'Vendor only' gives the short message: no items or categories on the lines (the separate By category box is unchanged)", !/Milk|Dairy|Lifestyle/.test(short.split("By category")[0]) && /Blinkit - 225/.test(short), short);
+rec("G4 'Vendor only' gives the short message: no items or categories on the lines (the separate By category box is unchanged)", !/Milk|Dairy|Lifestyle/.test(short.split("By category")[0]) && /Blinkit - ₹225/.test(short), short);
 await T("fam-detail-smart").click(); await p.waitForTimeout(300);
-rec("G5 switching back restores the detail", /Xena - Milk 1 L - 70/.test(await T("fam-message").innerText()), {});
+rec("G5 switching back restores the detail", /Xena - Milk 1 L - ₹70/.test(await T("fam-message").innerText()), {});
 // ---- a person's statement
 await home();
 await p.getByText(/^people$/i).last().dispatchEvent("click"); await p.waitForTimeout(900);
@@ -57,9 +57,9 @@ await T("stmt-preset-all").click().catch(() => {}); await p.waitForTimeout(500);
 const lines = (await T("sel-line").allInnerTexts()).map(x => x.replace(/\s+/g, " "));
 rec("P1 Xena's tick-list says what each line was for", lines.some(l => /^Milk 1 L ₹70 Bread ₹45 Paneer ₹110 Blinkit/.test(l) && !/Soap/.test(l)) && lines.some(l => /^Dairy Blinkit/.test(l)) && lines.some(l => /^Lifestyle Amazon/.test(l)), lines);
 const pm = await T("stmt-message").innerText();
-rec("P2 her message has one line per item, then the sub-category, category and the vendor-only entry, and the right total (₹1,463)", /Milk 1 L - 70\nBread - 45\nPaneer - 110\nDairy - 260\nLifestyle - 678\nCash to vendor - 300/.test(pm) && /Total = 1463/.test(pm), pm);
+rec("P2 her message has one line per item, then the sub-category, category and the vendor-only entry, and the right total (₹1,463)", /Milk 1 L - ₹70\nBread - ₹45\nPaneer - ₹110\nDairy - ₹260\nLifestyle - ₹678\nCash to vendor - ₹300/.test(pm) && /Total = ₹1,463/.test(pm), pm);
 await T("ps-detail-vendor").click(); await p.waitForTimeout(300);
-rec("P3 'Vendor only' gives the short message with the same total", !/Milk|Dairy/.test(await T("stmt-message").innerText()) && /Total = 1463/.test(await T("stmt-message").innerText()), {});
+rec("P3 'Vendor only' gives the short message with the same total", !/Milk|Dairy/.test(await T("stmt-message").innerText()) && /Total = ₹1,463/.test(await T("stmt-message").innerText()), {});
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}
 const bad = results.filter(r => !r.pass).length; console.log(`\n${results.length - bad}/${results.length} passed`); process.exit(bad ? 1 : 0);

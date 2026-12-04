@@ -44,9 +44,9 @@ await p.getByText(/Groups/).first().dispatchEvent("click"); await p.waitForTimeo
 await p.getByText("Society", { exact: true }).first().dispatchEvent("click"); await p.waitForTimeout(800);
 await T("group-statement").scrollIntoViewIfNeeded().catch(() => {}); await T("group-statement").dispatchEvent("click"); await p.waitForTimeout(800);
 const gm = await T("fam-message").innerText();
-const gtotal = Number((gm.match(/PTD total - ([\d.]+)/) || gm.match(/Sum - ([\d.]+)/) || [])[1]);
+const gtotal = Number(((gm.match(/PTD total - ₹([\d,.]+)/) || gm.match(/Sum - ₹([\d,.]+)/) || [])[1] || "").replace(/,/g, ""));
 rec("S1 the group statement (only unpaid) reaches the same ₹11,901.02: the four paid bills' shares are in it", gtotal === 11901.02, gm.split("\n").slice(-6).join(" | "));
-rec("S2 the four bills are listed, not called unpaid (they are paid; the share is what is owed)", /Common Meter/.test(gm) && /858\.4/.test(gm) && /1065\.6/.test(gm) && !/not paid yet/.test(gm), gm);
+rec("S2 the four bills are listed, not called unpaid (they are paid; the share is what is owed)", /Common Meter/.test(gm) && /858\.40/.test(gm) && /1,065\.60/.test(gm) && !/not paid yet/.test(gm), gm);
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}
 const bad = results.filter(r => !r.pass).length; console.log(`\n${results.length - bad}/${results.length} passed`); process.exit(bad ? 1 : 0);

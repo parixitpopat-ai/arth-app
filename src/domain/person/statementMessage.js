@@ -59,7 +59,12 @@ export function buildFamilyMessage(fam, { groupName, nameOf, sym = "₹", fmt = 
 // ── the SIMPLE list: "Item - amount" per line, then "Total = …", for the items the person ticked ─────────────────────────────────────────────
 const P100 = n => Math.round((Number(n) || 0) * 100);
 /** 135 -> "135", 1177.8 -> "1177.80" (whole amounts have no decimals, as people write them). */
-export function plainAmount(n) { const r = P100(n) / 100; return Number.isInteger(r) ? String(r) : r.toFixed(2); }
+export function plainAmount(n, { symbol = "", group = false } = {}) {
+  const r = P100(n) / 100;
+  // `symbol` ("₹") goes in front; with a symbol the digits are grouped the Indian way (₹1,18,080, ₹19,347.40); without one it is as people write it (135, 1177.80)
+  const body = group ? r.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(r) ? 0 : 2, maximumFractionDigits: 2 }) : (Number.isInteger(r) ? String(r) : r.toFixed(2));
+  return `${symbol}${body}`;
+}
 
 /**
  * The lines a person can choose from, from one person's statement: every charge in the period, at what is STILL DUE on it (a fully paid one has nothing due and
@@ -82,12 +87,13 @@ export function familyLines(fam, nameOf) { return fam.members.flatMap(m => state
  * @param {{upiHandle?:string, withNames?:boolean}} o  withNames puts the member's name before each line (a family)
  * @returns {string} "" when nothing is ticked
  */
-export function buildSimpleMessage(lines, { upiHandle = "", withNames = false, detail = "smart" } = {}) {
+export function buildSimpleMessage(lines, { upiHandle = "", withNames = false, detail = "smart", symbol = "" } = {}) {
+  const pa = n => plainAmount(n, { symbol, group: Boolean(symbol) });
   const chosen = lines.filter(l => l.on && l.due > 0.004);
   if (!chosen.length) return "";
-  const out = chosen.flatMap(l => messageLines(detail === "vendor" ? null : l.what, { title: l.title, amount: l.due, plainAmount, prefix: withNames && l.prefix ? `${l.prefix}: ` : "" }));
+  const out = chosen.flatMap(l => messageLines(detail === "vendor" ? null : l.what, { title: l.title, amount: l.due, plainAmount: pa, prefix: withNames && l.prefix ? `${l.prefix}: ` : "" }));
   const total = chosen.reduce((s, l) => s + P100(l.due), 0);
-  out.push("", `Total = ${plainAmount(total / 100)}`);
+  out.push("", `Total = ${pa(total / 100)}`);
   if (upiHandle) out.push(`Pay to: ${upiHandle}`);
   return out.join("\n");
 }
