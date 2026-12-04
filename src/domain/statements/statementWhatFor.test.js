@@ -91,3 +91,17 @@ test("SY2 the group message and the simple message put ₹ on every amount: line
   assert.match(simple, /Milk 1 L - ₹70\n/); assert.match(simple, /Total = ₹1,463/);
   assert.doesNotMatch(buildSimpleMessage(statementLines(st).map(l => ({ ...l, on: true }))), /₹/);
 });
+
+test("GI1 items given to the GROUP on an expense (a group row, not a person row) are what the group's part says: its items with amounts, not the category", () => {
+  const li = [{ id: "a", label: "Body Wash", qty: 1, unitPrice: 120 }, { id: "b", label: "Hand Wash", qty: 1, unitPrice: 90 }, { id: "c", label: "Chakki Atta", qty: 1, unitPrice: 250 }, { id: "d", label: "Own shampoo", qty: 1, unitPrice: 300 }];
+  const t = { id: "bl", type: "expense", merchant: "Blinkit", date: "2026-11-10", amount: 780, groupId: "g1", catId: "groc", catIds: ["groc"], lineItems: li,
+    groupCollectiveAmount: 470, groupAllocations: [{ groupId: "g1", amount: 470, mode: "owes" }],
+    allocations: [{ id: "r1", targetType: "group", targetId: "g1", amount: 470, mode: "owes", items: [{ sourceItemId: "a", qty: 1, amount: 120 }, { sourceItemId: "b", qty: 1, amount: 90 }, { sourceItemId: "c", qty: 1, amount: 250 }], chargeAmount: 10 }] };
+  const list = buildGroupExpenseList({ groupId: "g1", memberIds: ["x"], meId: null, from: "2026-11-01", to: "2026-11-30", nameOf, txns: [t], bills: [], ...lk });
+  const w = list.items[0].parts[0].what;
+  assert.equal(w.kind, "items");
+  assert.deepEqual(w.items, [{ label: "Body Wash", amount: 120 }, { label: "Hand Wash", amount: 90 }, { label: "Chakki Atta", amount: 250 }, { label: "Charges", amount: 10 }]);   // not the "Own shampoo": that is not the group's
+  const msg = buildGroupExpenseMessage(list.items.map(i => ({ ...i, on: true })), { groupName: "G", from: "2026-11-01", to: "2026-11-30", showNames: false, symbol: "₹" });
+  assert.match(msg, /Body Wash - ₹120\nHand Wash - ₹90\nChakki Atta - ₹250\nCharges - ₹10\n/);
+  assert.doesNotMatch(msg, /Blinkit|Own shampoo|Groceries/);
+});

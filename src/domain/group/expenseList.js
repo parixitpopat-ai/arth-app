@@ -162,7 +162,7 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
   for (const i of items) {
     if (i.kind !== "expense" || !String(i.key).startsWith("txn:")) continue;
     const t = txnById.get(String(i.id)); if (!t || i.isBill) continue;   // a bill keeps its own name: nothing is added
-    for (const pt of i.parts) { const w = whatFor(t, { personId: pt.personId, partAmount: pt.amount, subLabel, catName }); if (w.kind !== "none") pt.what = w; }   // nothing known: the part stays as it was
+    for (const pt of i.parts) { const w = whatFor(t, { personId: pt.personId, groupId: pt.personId == null ? gid : null, partAmount: pt.amount, subLabel, catName }); if (w.kind !== "none") pt.what = w; }   // nothing known: the part stays as it was
     const merged = mergeWhat(i.parts.map(pt => pt.what));
     if (merged.kind !== "none") i.what = merged;
   }

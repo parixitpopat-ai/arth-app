@@ -23,6 +23,9 @@ await ctx.addInitScript(([d4, d3, d2, d1]) => { if (localStorage.getItem("__init
     { id: "t2", type: "expense", merchant: "Blinkit", desc: "Blinkit", date: d3, amount: 260, accId: "b1", groupId: "nb", catId: "groceries", catIds: ["groceries"], subId: "g4", subIds: ["g4"], people: { x: owes(260) } },
     { id: "t3", type: "expense", merchant: "Amazon", desc: "Amazon", date: d2, amount: 678, accId: "b1", groupId: "nb", catId: "shopping", catIds: ["shopping"], people: { x: owes(678) } },
     { id: "t5", type: "expense", merchant: "Plumber", desc: "Plumber", date: "2026-11-06", amount: 500, accId: "b1", groupId: "nb", forPerson: "s", tagMode: "person", tagPersonAmount: 500 },
+    { id: "t6", type: "expense", merchant: "Blinkit", desc: "Blinkit", date: "2026-11-07", amount: 780, accId: "b1", groupId: "nb", catId: "groceries", catIds: ["groceries"], trackingMode: "allocate", groupCollectiveAmount: 470, groupAllocations: [{ groupId: "nb", amount: 470, mode: "owes" }],
+      lineItems: [{ id: "a", label: "Body Wash", qty: 1, unitPrice: 120 }, { id: "b", label: "Hand Wash", qty: 1, unitPrice: 90 }, { id: "c", label: "Chakki Atta", qty: 1, unitPrice: 250 }, { id: "d", label: "Own shampoo", qty: 1, unitPrice: 300 }],
+      allocations: [{ id: "r1", targetType: "group", targetId: "nb", amount: 470, mode: "owes", items: [{ sourceItemId: "a", qty: 1, amount: 120 }, { sourceItemId: "b", qty: 1, amount: 90 }, { sourceItemId: "c", qty: 1, amount: 250 }], chargeAmount: 10 }] },
     { id: "t4", type: "expense", merchant: "Cash to vendor", desc: "Cash to vendor", date: d1, amount: 300, accId: "b1", groupId: "nb", people: { x: owes(300) } }]);
   localStorage.setItem("arth_master_user_setup_complete", "true"); }, ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]);
 const p = await ctx.newPage(); const errors = []; p.on("pageerror", e => errors.push(String(e)));
@@ -41,7 +44,8 @@ rec("G2 the others lead with the sub-category, then the category (Lifestyle), an
 const msg = await T("fam-message").innerText();
 rec("G3 the message has one line per item with its amount, then the sub-category, the category, and the vendor only for the entry with nothing else, with no Blinkit or Amazon", /Xena - Milk 1 L - ₹70\nXena - Bread - ₹45\nXena - Paneer - ₹110\nXena - Dairy - ₹260\nXena - Lifestyle - ₹678\nXena - Cash to vendor - ₹300/.test(msg) && !/Blinkit|Amazon|Soap/.test(msg.split("By category")[0]), msg);
 const gm = await T("fam-message").innerText();
-rec("G3b something tagged to the group and to Sachin, who is not on its member list, is in the statement in his name, at ₹500", /Sachin - Plumber - ₹500/.test(gm) && (await T("fam-exp-line").count()) === 5, gm);
+rec("G3b something tagged to the group and to Sachin, who is not on its member list, is in the statement in his name, at ₹500", /Sachin - Plumber - ₹500/.test(gm) && (await T("fam-exp-line").count()) === 6, gm);
+rec("G3c items given to the GROUP on a manual Blinkit entry show as its items with amounts (not the category), and not the item that was not the group's", /Body Wash - ₹120\nHand Wash - ₹90\nChakki Atta - ₹250\nCharges - ₹10/.test(gm) && !/Own shampoo/.test(gm), gm);
 await T("fam-detail-vendor").click(); await p.waitForTimeout(300);
 const short = await T("fam-message").innerText();
 rec("G4 'Vendor only' gives the short message: no items or categories on the lines (the separate By category box is unchanged)", !/Milk|Dairy|Lifestyle/.test(short.split("By category")[0]) && /Blinkit - ₹225/.test(short), short);

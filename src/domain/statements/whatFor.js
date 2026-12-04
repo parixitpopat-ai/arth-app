@@ -13,14 +13,16 @@ const R = p => Math.round(p) / 100;
 const uniq = a => [...new Set(a.filter(Boolean))];
 
 /** @returns {{items:{label:string, paise:number}[], explicit:boolean}} the items this person has on the expense; `explicit` when they were given to the person. */
-export function itemsOf(t, personId = null) {
+export function itemsOf(t, personId = null, groupId = null) {
   if (!t) return { items: [], explicit: false };
   const lines = Array.isArray(t.lineItems) ? t.lineItems : [];
   const byId = new Map(lines.map(l => [l && l.id, l]));
   const rows = Array.isArray(t.allocations) ? t.allocations : [];
   const handedOut = rows.some(r => r && Array.isArray(r.items) && r.items.length);
-  if (personId != null) {
-    const mine = rows.filter(r => r && String(r.targetId) === String(personId) && Array.isArray(r.items) && r.items.length);
+  // whose items: a person'S row, or (for the group's own part) the GROUP's row: items can be given to a group as well as to a person
+  const whose = personId != null ? { id: personId, type: "person" } : groupId != null ? { id: groupId, type: "group" } : null;
+  if (whose) {
+    const mine = rows.filter(r => r && String(r.targetId) === String(whose.id) && (whose.type === "person" ? r.targetType !== "group" : r.targetType === "group") && Array.isArray(r.items) && r.items.length);
     if (mine.length) {
       const out = [];
       for (const r of mine) {
@@ -35,7 +37,7 @@ export function itemsOf(t, personId = null) {
       }
       return { items: out, explicit: true };
     }
-    if (handedOut) return { items: [], explicit: true };   // items were given to others, none to this person: never show someone else's
+    if (handedOut) return { items: [], explicit: true };   // items were given to others, none to this one: never show someone else's
   }
   const items = lines.filter(l => l && !isCharge(l) && String(l.label || "").trim()).map(l => ({ label: String(l.label).trim(), paise: linePaise(l) }));
   const charges = lines.filter(l => l && isCharge(l)).reduce((s, l) => s + linePaise(l), 0);
@@ -48,8 +50,8 @@ export function itemsOf(t, personId = null) {
  * @param {{personId?:any, partAmount?:number|null, subLabel?:(subId:any,catId:any)=>string, catName?:(catId:any)=>string}} o
  * @returns {{kind:"items"|"sub"|"cat"|"text"|"none", items:{label:string, amount:number|null}[], text:string}}
  */
-export function whatFor(t, { personId = null, partAmount = null, subLabel = () => "", catName = () => "" } = {}) {
-  const { items, explicit } = itemsOf(t, personId);
+export function whatFor(t, { personId = null, groupId = null, partAmount = null, subLabel = () => "", catName = () => "" } = {}) {
+  const { items, explicit } = itemsOf(t, personId, groupId);
   if (items.length) {
     const part = partAmount == null ? null : P(partAmount);
     const whole = part == null || Math.abs(part - P(t && t.amount)) <= 1;
