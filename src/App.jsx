@@ -5249,7 +5249,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       // ~7581) - this didn't apply the same fallback, so selecting a no-folio-number investment
       // saved an empty investFolio, which could never match its own group's key. Confirmed via a
       // real report: MF genuinely recorded, still showing "not recorded" every month after.
-      setInvestFolio(template.folioNo || template.name || template.id || "");
+      setInvestFolio(template.folioNo || (template.type==="mf" ? (template.name || template.id || "") : ""));   // a PPF or Deposit with no number saved stays empty: its NAME is not an account number
       if(template.name) setWho(template.name);
       if(Number(template.amount||0)>0) setAmount(String(template.amount));
       setInvestFreq(template.freq || "");
@@ -6354,6 +6354,13 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             ? prev.map(item=>(String(item.id)===String(invId) || String(item.linkedTxnId||"")===String(resolvedTxnId)) ? { ...item, ...inv } : item)
             : [inv,...prev];
         });
+        // The first time you type a PPF's or a Deposit's account number, it is added to the same account's earlier entries (same kind, same name, no number yet),
+        // so they stay ONE holding and the number comes by itself from then on.
+        if(folioNo && (investType==="ppf" || investType==="fd")){
+          const sameAccount = o => String(o.type||o.investType||"")===investType && !String(o.folioNo||o.investFolio||"").trim() && normalizeVendorText(o.name||o.desc||o.merchant||"")===normalizeVendorText(who);
+          setInvestments(prev=>prev.map(item=>sameAccount(item) ? { ...item, folioNo } : item));
+          setTxns(prev=>prev.map(t=>t.type==="investment" && sameAccount({ ...t, type:t.investType }) ? { ...t, investFolio:folioNo } : t));
+        }
         upsertTxn({
           ...base,
           amount:amt,
@@ -7211,7 +7218,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                     <div style={{ color:lockedInvestFolioStartDate?T.info:T.sub,fontSize:10,marginTop:6 }}>
                       {lockedInvestFolioStartDate
                         ? `🔒 Start date locked to ${formatShortDate(lockedInvestFolioStartDate) || lockedInvestFolioStartDate} for this ${investType==="mf"?"folio":"account"}.`
-                        : investType==="mf" ? "Existing folios auto-fill the fund name, amount, frequency, account, and common start date." : "Existing accounts auto-fill the name, amount, frequency, paying account, and start date."}
+                        : investType==="mf" ? "Existing folios auto-fill the fund name, amount, frequency, account, and common start date." : (investFolio.trim() ? "Existing accounts auto-fill the name, amount, frequency, paying account, and start date." : "Type your account number once: Arth remembers it for this account, and next time it comes by itself.")}
                     </div>
                   </div>}
                   <div>
@@ -9332,7 +9339,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       // Same real bug fix as the other applyInvestmentTemplate (QuickAdd flow) - falls back to
       // name/id when no folio number was ever tracked, matching the group-key derivation exactly,
       // so a recorded transaction can actually match its own investment group afterward.
-      setFolioNo(template.folioNo || template.name || template.id || "");
+      setFolioNo(template.folioNo || (template.type==="mf" ? (template.name || template.id || "") : ""));
       if(Number(template.amount||0)>0) setAmount(String(template.amount));
       setFreq(template.freq || "");
       if(template.accId) setPaymentAccId(template.accId);
@@ -16037,6 +16044,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "Fixed: on a statement, an entry where you gave items to a GROUP (not to a person) showed its category or just the vendor; it now shows those items with their amounts, like items given to a person.",
             "Edit a bill in one tap: on a provider account's page (Plan > Billers > the provider), each bill in the list now has its own Edit button next to it, and so does the open bill, so you no longer have to open the bill and then tap Edit.",
             "Add investment: a PPF or a Fixed Deposit now has an Account no. box with the list of your existing PPFs or Deposits, like Folio No. for a mutual fund. Tap one and it fills the name, amount, frequency, paying account and start date.",
+            "Fixed: picking an existing PPF or Deposit that had no account number saved put its NAME in the Account no. box. It now stays empty with a note to type the number once; Arth then adds it to that account's earlier entries (so they stay one holding) and fills it by itself from then on.",
             "Investments, easier to find: the Investments screen is one searchable list. The fund's name leads (the folio or account number is the small line), and the search finds a holding by name, folio or account number, or by an amount: type 2000 and you get the ₹2,000 SIP. The folio page opens on what it is worth, with the entries; the Units and NAV boxes are behind \"Update today's price\". Settings > PIN, fingerprint & lock has a new choice for Invest: ask for the PIN every time (the default), stay open for 5 minutes, or until you close Arth.",
             "Fixed: the new Edit button next to a bill on a provider account's page did nothing you could see, because the Edit Bill form opened behind that page. The form now opens on top, and you come back to the provider's page when you save or cancel.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",

@@ -53,6 +53,35 @@ await T("invest-folio").fill("PPF-778899"); await p.waitForTimeout(600);
 await p.getByRole("button", { name: /^Add\b/ }).last().dispatchEvent("click"); await p.waitForTimeout(900);
 const t = (await txns()).find(x => x.type === "investment");
 rec("F7 saved as a PPF deposit carrying its account no. (so deposits group together)", t && t.investType === "ppf" && t.investFolio === "PPF-778899", t && [t.investType, t.investFolio, t.amount]);
+// ---- a PPF saved BEFORE the account number existed: its name must not be taken for a number; typing it once remembers it
+{
+  const ctx2 = await b.newContext({ viewport: { width: 390, height: 1500 } });
+  await ctx2.addInitScript(() => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1"); const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+    set("arth_accounts", [{ id: "b1", name: "Test Savings", type: "bank", openingBalance: 100000, openingBalanceDate: "2026-01-01" }]); set("arth_people", [{ id: "me", name: "Me", isMe: true }]); set("arth_bills", []);
+    set("arth_txns", [{ id: "t1", type: "investment", desc: "PPF Old Account", merchant: "PPF Old Account", date: "2025-04-05", amount: 5000, accId: "b1", investType: "ppf", investFreq: "monthly", investStartDate: "2024-04-01", linkedInvestmentId: "i9", createdAt: 1 }]);
+    set("arth_investments", [{ id: "i9", type: "ppf", name: "PPF Old Account", amount: 5000, currentValue: 5000, freq: "monthly", paymentAccId: "b1", startDate: "2024-04-01", linkedTxnId: "t1" }]);
+    localStorage.setItem("arth_master_user_setup_complete", "true"); });
+  const q = await ctx2.newPage();
+  const Q = id => q.getByTestId(id);
+  const openQ = async () => { await q.goto(APP); await q.evaluate(() => localStorage.removeItem("arth_txn_draft")); await q.goto(APP); await q.waitForTimeout(1200);
+    for (let i = 0; i < 2; i++) if (await q.getByRole("button", { name: "1", exact: true }).count()) { for (let k = 0; k < 4; k++) { await q.getByRole("button", { name: "1", exact: true }).click(); await q.waitForTimeout(100); } await q.waitForTimeout(500); }
+    await q.getByRole("button", { name: "+", exact: true }).first().click(); await q.waitForTimeout(900); await q.getByText(/Investment$/).first().dispatchEvent("click"); await q.waitForTimeout(900);
+    await q.getByRole("button", { name: /PPF/ }).last().dispatchEvent("click"); await q.waitForTimeout(500); };
+  await openQ();
+  await Q("invest-folio").focus(); await q.waitForTimeout(400);
+  await Q("invest-folio-option").first().dispatchEvent("click"); await q.waitForTimeout(600);
+  const picked = await Q("invest-folio").inputValue();
+  rec("F8 picking an existing PPF that has no number saved leaves the Account no. EMPTY (its name is not an account number) and says to type it once", picked === "" && /Type your account number once/.test(await q.locator("body").innerText()), picked);
+  await Q("invest-folio").fill("PPF-5566"); await q.waitForTimeout(300);
+  await q.getByRole("button", { name: /^Add\b/ }).last().dispatchEvent("click"); await q.waitForTimeout(900);
+  const st = await q.evaluate(() => ({ inv: JSON.parse(localStorage.getItem("arth_investments") || "[]"), tx: JSON.parse(localStorage.getItem("arth_txns") || "[]") }));
+  rec("F9 the number is remembered on the earlier entry too, so it stays ONE holding", st.inv.find(x => x.id === "i9")?.folioNo === "PPF-5566" && st.tx.find(x => x.id === "t1")?.investFolio === "PPF-5566" && st.tx.filter(x => x.type === "investment" && x.investFolio === "PPF-5566").length === 2, [st.inv.map(x => x.folioNo), st.tx.map(x => x.investFolio)]);
+  await openQ();
+  await Q("invest-folio").focus(); await q.waitForTimeout(400);
+  await Q("invest-folio-option").first().dispatchEvent("click"); await q.waitForTimeout(600);
+  rec("F10 next time the account number comes by itself", (await Q("invest-folio").inputValue()) === "PPF-5566", await Q("invest-folio").inputValue());
+  await ctx2.close();
+}
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}
 const bad = results.filter(r => !r.pass).length; console.log(`\n${results.length - bad}/${results.length} passed`); process.exit(bad ? 1 : 0);
