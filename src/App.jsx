@@ -240,6 +240,8 @@ import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
 import { smsDebitsForPayback, suggestPersonForSms, paybackFromSms } from "./domain/person/paybackSms";
 import { outstandingItems, buildOutstandingMessage } from "./domain/person/outstandingMessage";
+import { holdingRow, searchHoldings, groupHoldings } from "./domain/investments/holdingsList";
+import { investLockMode, locksOnLeave, stillOpen } from "./domain/security/investLock";
 import { isPaidByOther, getPaidByPayable } from "./domain/person/paidBy";
 import { getEmiInstalmentDates } from "./domain/loans/emiInstalments";
 import { confirmMatchedWithBank, undoMatch, recordBankAmount, getMismatchDirection, getRecordsNowTotal, applyRecalculatedUpdate, getReviewCandidates } from "./domain/cards/reconciliation";
@@ -1783,6 +1785,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   const [txnReimbursableOnly, setTxnReimbursableOnly] = useState("");   // work-expense filter: "" off | "all" | "waiting" | "reimbursed"
   const [txnGroupFilter, setTxnGroupFilter] = useState("all");
   const [selectedInvestmentTypeView, setSelectedInvestmentTypeView] = useState("all");
+  const [investSearch, setInvestSearch] = useState("");   // the Investments screen's search box: fund name, folio / account no., or an amount
   const [editingLiability, setEditingLiability] = useState(null);
   const [editingAsset, setEditingAsset] = useState(null);
   const [editingLoan, setEditingLoan] = useState(null);
@@ -9846,6 +9849,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const type = INVEST_TYPES.find(x=>x.id===group.type) || group.typeMeta || INVEST_TYPES[0];
     const displayFolio = String(group.folioNo || group.items.find(item=>String(item?.folioNo || "").trim())?.folioNo || "").trim();
     const displayTitle = displayFolio ? `Folio ${displayFolio}` : (group.primaryName || group.title || type.name);
+    // The page is headed by the fund's name (the folio or account number is the small line under it): you remember a fund by its name or SIP amount, not by its number.
+    const heading = group.primaryName || group.items?.[0]?.name || displayTitle;
+    const identLine = displayFolio ? `${type.id==="mf"?"Folio":"Account"} ${displayFolio} · ` : "";
     const groupStartDate = group.firstStartDate || group.items
       .map(item=>normalizeToIsoDate(item?.startDate) || item?.startDate || "")
       .filter(Boolean)
@@ -9864,8 +9870,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         <div style={{ background:T.card,borderRadius:"22px 22px 0 0",padding:"22px 18px 40px",width:"100%",maxWidth:430,maxHeight:"88vh",overflowY:"auto",textAlign:"left" }}>
           <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,marginBottom:16 }}>
             <div style={{ flex:1,minWidth:0,textAlign:"left" }}>
-              <div style={{ color:T.text,fontSize:18,fontWeight:900,wordBreak:"break-word" }}>{type.icon} {displayTitle}</div>
-              <div style={{ color:T.sub,fontSize:11,marginTop:2 }}>{type.name} · {group.items.length} entr{group.items.length===1?"y":"ies"}</div>
+              <div style={{ color:T.text,fontSize:18,fontWeight:900,wordBreak:"break-word" }}>{type.icon} {heading}</div>
+              <div data-testid="folio-subline" style={{ color:T.sub,fontSize:11,marginTop:2 }}>{identLine}{type.name} · {group.items.length} entr{group.items.length===1?"y":"ies"}</div>
             </div>
             <div style={{ display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",justifyContent:"flex-end" }}>
               {type.id==="mf" && primaryGroupItem && <button onClick={()=>{ setSelectedInvestmentDetail(null); openInvestmentQuickAdd(primaryGroupItem); }} style={{ background:T.accentSoft,border:`1px solid ${T.accent}33`,color:T.accent,borderRadius:8,padding:"5px 10px",cursor:"pointer",fontSize:11,fontWeight:800,fontFamily:"Inter,sans-serif" }}>+ Add</button>}
@@ -9874,18 +9880,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             </div>
           </div>
 
-          {["mf","stocks","gold","crypto"].includes(type.id)&&group.items?.length>0&&(
-            <HoldingValuePanel key={group.id} T={T} sym={sym} fmt={fmt} type={type.id} valuation={live.valuation} saved={holdingValues[group.id]} today={todayStr()}
-              onSave={next=>setHoldingValues(prev=>({ ...prev, [group.id]:{ ...(prev[group.id]||{}), ...next, updatedAt:Date.now() } }))}
-              onClear={()=>setHoldingValues(prev=>{ const n={ ...prev }; delete n[group.id]; return n; })}
-              onNote={m=>setToast({ message:m, icon:"📈" })}/>
-          )}
 
           <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14 }}>
             {[
               { l:"Worth", v:`${sym}${fmt(live.total)}`, c:type.color },
               { l:"Start date", v:groupStartDate ? (formatShortDate(groupStartDate) || groupStartDate) : "—", c:T.purple },
-              { l:type.id==="mf" ? "Folio" : "Section", v:type.id==="mf" ? (displayFolio || "—") : type.name, c:T.text },
+              { l:type.id==="mf" ? "Folio" : (displayFolio ? "Account" : "Section"), v:type.id==="mf" ? (displayFolio || "—") : (displayFolio || type.name), c:T.text },
               { l:"Entries", v:String(group.items.length), c:T.success }
             ].map(s=>(
               <div key={s.l} style={{ background:T.input,borderRadius:10,padding:"10px 12px",textAlign:"left" }}>
@@ -10004,6 +10004,23 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               </div>
             );
           })()}
+          {["mf","stocks","gold","crypto"].includes(type.id)&&group.items?.length>0&&(
+            <details data-testid="holding-price-details" style={{ background:T.input,borderRadius:14,padding:"12px 14px",marginTop:12 }}>
+              <summary data-testid="holding-price-summary" style={{ cursor:"pointer",listStyle:"none",display:"flex",justifyContent:"space-between",alignItems:"center",minHeight:44 }}>
+                <span>
+                  <span style={{ display:"block",color:T.text,fontSize:13,fontWeight:800 }}>Update today's price</span>
+                  <span style={{ display:"block",color:T.sub,fontSize:11,marginTop:2 }}>Units and NAV, so net worth counts what it is worth</span>
+                </span>
+                <span style={{ color:T.accent,fontWeight:800 }}>›</span>
+              </summary>
+              <div style={{ marginTop:10 }}>
+            <HoldingValuePanel key={group.id} T={T} sym={sym} fmt={fmt} type={type.id} valuation={live.valuation} saved={holdingValues[group.id]} today={todayStr()}
+              onSave={next=>setHoldingValues(prev=>({ ...prev, [group.id]:{ ...(prev[group.id]||{}), ...next, updatedAt:Date.now() } }))}
+              onClear={()=>setHoldingValues(prev=>{ const n={ ...prev }; delete n[group.id]; return n; })}
+              onNote={m=>setToast({ message:m, icon:"📈" })}/>
+              </div>
+            </details>
+          )}
         </div>
       </div>
     );
@@ -13679,13 +13696,73 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     );
   };
 
+  // The searchable list of holdings (domain/investments/holdingsList.js), used on the Invest section of Wealth and on the Investments screen: the fund's name leads, its folio /
+  // account number is the small line, and a search finds a holding by name, number or AMOUNT. A plain function (not a component) so typing in the box never remounts it.
+  const holdingsByType = ()=>investmentTypeSummaries.map(it=>({ ...it, folios:investmentDashboardGroups.filter(group=>group.type===it.id).sort((x,y)=>y.total-x.total) })).filter(it=>it.folios.length>0);
+  const renderHoldings = (byType, { link=false }={})=>{
+    const allRows = byType.flatMap(it=>it.folios.map(f=>holdingRow(f,it,{ fmt, sym })));
+            const kindRows = selectedInvestmentTypeView==="all" ? allRows : allRows.filter(r=>r.typeId===selectedInvestmentTypeView);
+            const shown = searchHoldings(kindRows, investSearch);
+            const groups = groupHoldings(shown);
+            const openRow = r=>{
+              const folio = r.folio;
+              if(!folio.itemCount && folio.accountCount===1 && folio.accounts?.[0]){ setShowInvestments(false); setSelectedInvestmentTypeView("all"); setShowAccDetail(folio.accounts[0]); return; }
+              setSelectedInvestmentDetail({...folio,typeMeta:r.typeMeta});
+            };
+            return (
+              <>
+                {link&&(
+                  <div style={{ display:"flex",gap:8,marginBottom:10 }}>
+                    <button data-testid="invest-open-portfolio" onClick={()=>{ setSelectedInvestmentTypeView("all"); setShowInvestments(true); }} style={{ flex:1,minHeight:44,background:T.input,border:`1px solid ${T.border}`,borderRadius:12,color:T.text,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"Inter,sans-serif" }}>📊 Portfolio, SIPs & prices ›</button>
+                    <button data-testid="invest-add" onClick={openInvestmentComposer} style={{ minHeight:44,padding:"0 16px",background:T.accent,border:"none",borderRadius:12,color:T.accentInk,fontSize:13,fontWeight:800,cursor:"pointer",fontFamily:"Inter,sans-serif" }}>+ Add</button>
+                  </div>
+                )}
+                <input data-testid="invest-search" style={{ ...inp,marginBottom:10 }} placeholder="🔍 Name, folio or amount" value={investSearch} onChange={e=>setInvestSearch(e.target.value)} inputMode="search"/>
+                {byType.length>1&&(
+                  <div data-testid="invest-kinds" style={{ display:"flex",gap:6,overflowX:"auto",marginBottom:10 }}>
+                    {[{ id:"all", name:"All" },...byType].map(it=>(
+                      <button key={it.id} data-testid={`invest-kind-${it.id}`} aria-pressed={selectedInvestmentTypeView===it.id} onClick={()=>setSelectedInvestmentTypeView(it.id)} style={{ flexShrink:0,minHeight:36,padding:"0 14px",borderRadius:18,border:`1px solid ${selectedInvestmentTypeView===it.id?T.accent:T.border}`,background:selectedInvestmentTypeView===it.id?T.accent+"22":"none",color:selectedInvestmentTypeView===it.id?T.accent:T.sub,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"Inter,sans-serif" }}>{String(it.name).split("/")[0].trim()}</button>
+                    ))}
+                  </div>
+                )}
+                {groups.length===0
+                  ? <div data-testid="invest-none" style={{ ...card,color:T.sub,fontSize:13,textAlign:"center" }}>Nothing matches "{investSearch}".</div>
+                  : <div style={card}>
+                      {groups.map((g,gi)=>(
+                        <div key={g.typeId}>
+                          <div style={{ display:"flex",justifyContent:"space-between",alignItems:"baseline",padding:gi===0?"0 0 4px":"14px 0 4px" }}>
+                            <span style={{ color:T.text,fontSize:14,fontWeight:800 }}>{g.icon} {g.typeName}</span>
+                            <span style={{ color:T.sub,fontSize:12,fontWeight:700 }}>{sym}{fmt(g.total)}</span>
+                          </div>
+                          {g.rows.map((r,idx)=>(
+                            <div key={r.id} data-testid="invest-row" onClick={()=>openRow(r)} style={{ padding:"10px 0",borderBottom:`1px solid ${T.border}`,cursor:"pointer",minHeight:48 }}>
+                              <div style={{ display:"flex",justifyContent:"space-between",gap:10 }}>
+                                <div style={{ minWidth:0,flex:1 }}>
+                                  <div style={{ color:T.text,fontSize:14,fontWeight:800,wordBreak:"break-word" }}>{r.name}</div>
+                                  {r.sub&&<div style={{ color:T.sub,fontSize:11,marginTop:2 }}>{r.sub}</div>}
+                                </div>
+                                <div style={{ textAlign:"right",flexShrink:0 }}>
+                                  <div style={{ color:T.text,fontSize:14,fontWeight:800 }}>{sym}{fmt(r.total)}</div>
+                                  {r.folio.valuation?.valued
+                                    ? <div data-testid="folio-gain" style={{ color:r.folio.valuation.gain>=0?T.success:T.danger,fontSize:10,fontWeight:700 }}>{r.folio.valuation.gain>=0?"+":"−"}{sym}{fmt(Math.abs(r.folio.valuation.gain))}{r.folio.valuation.gainPct!==null?` (${r.folio.valuation.gain>=0?"+":""}${r.folio.valuation.gainPct}%)`:""}{r.folio.valuation.stale?" · old price":""}</div>
+                                    : null}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>}
+              </>
+            );
+  };
+
   // ── INVESTMENTS ────────────────────────────────────────────────────────────
   const Investments = ({ onClose = null }) => {
     const byType=investmentTypeSummaries.map(it=>({
       ...it,
       folios:investmentDashboardGroups.filter(group=>group.type===it.id).sort((a,b)=>b.total-a.total),
     })).filter(it=>it.folios.length>0);
-    const activeType = selectedInvestmentTypeView==="all" ? null : (byType.find(it=>it.id===selectedInvestmentTypeView) || null);
     const grandTotal=investmentAssetsTotal;
     const pieData=byType.map(it=>({ name:it.name,value:it.total,color:it.color,icon:it.icon }));
     const folioCount = investmentDashboardGroups.length;
@@ -13739,71 +13816,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               </div>
             </div>
           </div>}
-          {!activeType ? byType.map(it=>(
-            <div key={it.id} onClick={()=>setSelectedInvestmentTypeView(it.id)} style={{ ...card,cursor:"pointer" }}>
-              <div style={{ display:"flex",alignItems:"center",gap:10 }}>
-                <div style={{ width:34,height:34,borderRadius:10,background:it.color+"22",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16 }}>{it.icon}</div>
-                <div style={{ flex:1 }}>
-                  <div style={{ color:T.text,fontSize:13,fontWeight:800 }}>{it.name}</div>
-                  <div style={{ color:T.sub,fontSize:10,marginTop:2 }}>{it.groupCount} {it.groupCount===1?"holding":"holdings"}</div>
-                </div>
-                <div style={{ textAlign:"right" }}>
-                  <div style={{ color:it.color,fontSize:14,fontWeight:800 }}>{sym}{fmt(it.total)}</div>
-                  <div style={{ color:T.sub,fontSize:10 }}>Open</div>
-                </div>
-              </div>
-            </div>
-          )) : (
-            <div style={card}>
-              <div style={{ display:"flex",alignItems:"center",gap:10,marginBottom:10 }}>
-                <button onClick={()=>setSelectedInvestmentTypeView("all")} style={{ background:T.pill,border:"none",color:T.accent,borderRadius:8,padding:"4px 10px",cursor:"pointer",fontSize:12,fontWeight:800,fontFamily:"Inter,sans-serif" }}>← Types</button>
-                <div style={{ width:34,height:34,borderRadius:10,background:(activeType.color||T.info)+"22",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16 }}>{activeType.icon}</div>
-                <div style={{ flex:1 }}>
-                  <div style={{ color:T.text,fontSize:13,fontWeight:800 }}>{activeType.name}</div>
-                  <div style={{ color:T.sub,fontSize:10,marginTop:2 }}>{activeType.folios.length} {activeType.folios.length===1?"holding":"holdings"}</div>
-                </div>
-                <div style={{ color:activeType.color||T.info,fontSize:14,fontWeight:800 }}>{sym}{fmt(activeType.total)}</div>
-              </div>
-              {activeType.folios.map((folio,idx,arr)=>(
-                <div key={folio.id} onClick={()=>{
-                  if(!folio.itemCount && folio.accountCount===1 && folio.accounts?.[0]){
-                    setShowInvestments(false);
-                    setSelectedInvestmentTypeView("all");
-                    setShowAccDetail(folio.accounts[0]);
-                    return;
-                  }
-                  setSelectedInvestmentDetail({...folio,typeMeta:activeType});
-                }} style={{ padding:"8px 0",borderBottom:idx<arr.length-1?`1px solid ${T.border}`:"none",cursor:"pointer" }}>
-                  <div style={{ display:"flex",justifyContent:"space-between",gap:10 }}>
-                    <div style={{ minWidth:0,flex:1 }}>
-                      <div style={{ color:T.text,fontSize:12,fontWeight:700 }}>{folio.folioNo?`Folio ${folio.folioNo}`:(folio.title || folio.primaryName)}</div>
-                      <div style={{ color:T.sub,fontSize:10,marginTop:2 }}>
-                        {folio.itemCount>0
-                          ? (activeType.id==="stocks"
-                            ? `${folio.itemCount} stock${folio.itemCount===1?"":"s"}`
-                            : (folio.folioNo
-                              ? `Folio ${folio.folioNo} · ${folio.itemCount} entr${folio.itemCount===1?"y":"ies"}`
-                              : (investmentFreqLabel(folio.items?.[0]?.freq) || `${folio.itemCount} holding${folio.itemCount===1?"":"s"}`)))
-                          : `${folio.accountCount} account${folio.accountCount===1?"":"s"} · tracked in Wealth`}
-                      </div>
-                      {(folio.items||[]).slice(0,2).map(item=>{
-                        const metricText = formatInvestmentMetric(item.type, item.lastNav);
-                        return <div key={item.id} style={{ color:T.sub,fontSize:10,marginTop:3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" }}>{item.name} · {sym}{fmt(item.amount)}{metricText?` · ${metricText}`:""}</div>;
-                      })}
-                      {!folio.itemCount && (folio.accounts||[]).slice(0,2).map(account=><div key={account.id} style={{ color:T.sub,fontSize:10,marginTop:3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis" }}>{account.name} · balance {sym}{fmt(accountBalance(account.id))}</div>)}
-                      {folio.itemCount>2&&<div style={{ color:T.sub,fontSize:10,marginTop:3 }}>+{folio.itemCount-2} more</div>}
-                    </div>
-                    <div style={{ textAlign:"right" }}>
-                      <div style={{ color:activeType.color||T.info,fontSize:12,fontWeight:800 }}>{sym}{fmt(folio.total)}</div>
-                      {folio.valuation?.valued
-                        ? <div data-testid="folio-gain" style={{ color:folio.valuation.gain>=0?T.success:T.danger,fontSize:10,fontWeight:700 }}>{folio.valuation.gain>=0?"+":"−"}{sym}{fmt(Math.abs(folio.valuation.gain))}{folio.valuation.gainPct!==null?` (${folio.valuation.gain>=0?"+":""}${folio.valuation.gainPct}%)`:""}{folio.valuation.stale?" · old price":""}</div>
-                        : <div style={{ color:T.sub,fontSize:10 }}>{folio.valuation?"Put in · tap to add price":"Tap to view"}</div>}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {renderHoldings(byType)}
         </>}
       </div>
     );
@@ -15268,10 +15281,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         </Section>}
 
         {parts.investments&&<Section title="Investments">
-          <div style={{ ...card }}>
-            {investmentTypeSummaries.map(t=><Line key={t.id} label={t.name.split("/")[0].trim()} value={`${sym}${fmt(t.total)}`} sub={`${t.groupCount} holding${t.groupCount===1?"":"s"}`} onClick={()=>{ setSelectedInvestmentTypeView(t.id); setShowInvestments(true); }}/>)}
-            {investmentTypeSummaries.length===0&&<div style={{ color:T.sub,fontSize:12,padding:"10px 0" }}>No investments yet.</div>}
-          </div>
+          {investmentTypeSummaries.length===0
+            ? <div style={{ ...card }}><div style={{ color:T.sub,fontSize:12,padding:"10px 0" }}>No investments yet.</div></div>
+                        : renderHoldings(holdingsByType(), { link:true })}
         </Section>}
 
         {parts.cards&&<Section title="Credit Cards">
@@ -16025,6 +16037,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "Fixed: on a statement, an entry where you gave items to a GROUP (not to a person) showed its category or just the vendor; it now shows those items with their amounts, like items given to a person.",
             "Edit a bill in one tap: on a provider account's page (Plan > Billers > the provider), each bill in the list now has its own Edit button next to it, and so does the open bill, so you no longer have to open the bill and then tap Edit.",
             "Add investment: a PPF or a Fixed Deposit now has an Account no. box with the list of your existing PPFs or Deposits, like Folio No. for a mutual fund. Tap one and it fills the name, amount, frequency, paying account and start date.",
+            "Investments, easier to find: the Investments screen is one searchable list. The fund's name leads (the folio or account number is the small line), and the search finds a holding by name, folio or account number, or by an amount: type 2000 and you get the ₹2,000 SIP. The folio page opens on what it is worth, with the entries; the Units and NAV boxes are behind \"Update today's price\". Settings > PIN, fingerprint & lock has a new choice for Invest: ask for the PIN every time (the default), stay open for 5 minutes, or until you close Arth.",
             "Fixed: the new Edit button next to a bill on a provider account's page did nothing you could see, because the Edit Bill form opened behind that page. The form now opens on top, and you come back to the provider's page when you save or cancel.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",
             "Outlook, tidied: the repeated Budget and Payments links, the second Available cash and the third Buffer are gone; What changed since yesterday moved to Money, under net worth. Possible duplicate payments (same amount, dates within a week, same words in the name) are now reported in Notifications: tap it and Outlook shows only those pairs to check, with These are different. Nothing is deleted for you.",
@@ -16318,6 +16331,16 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             <button onClick={()=>setSettingsSection("security_pin_change")} style={{ ...btnP,width:"auto",padding:"8px 14px" }}>Change PIN</button>
             <button onClick={lockAppNow} style={{ background:T.danger+"18",border:`1px solid ${T.danger}33`,color:T.danger,borderRadius:10,padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800,fontFamily:"Inter,sans-serif" }}>Lock now</button>
           </div>
+        </div>
+        <div data-testid="invest-lock-card" style={{ ...card,marginBottom:12 }}>
+          <div style={{ color:T.text,fontSize:14,fontWeight:800,marginBottom:4 }}>After I enter my PIN for Invest</div>
+          <div style={{ color:T.sub,fontSize:11,marginBottom:8 }}>Only for Invest. Every other locked screen keeps its own PIN rule.</div>
+          {[["every","Ask every time","Each visit asks for the PIN again (as now)."],["5min","Stay open for 5 minutes","Open Invest, look around, come back: no second PIN inside 5 minutes."],["session","Stay open until I close Arth","One PIN each time you open the app."]].map(([v,t1,t2])=>(
+            <div key={v} data-testid={`invest-lock-${v}`} role="radio" aria-checked={investLock===v} onClick={()=>setInvestLock(v)} style={{ display:"flex",gap:10,alignItems:"flex-start",padding:"10px 0",borderTop:`1px solid ${T.border}`,cursor:"pointer",minHeight:48 }}>
+              <span style={{ width:20,height:20,borderRadius:10,border:`2px solid ${investLock===v?T.accent:T.border}`,background:investLock===v?T.accent:"none",flex:"none",marginTop:2 }}/>
+              <span><span style={{ display:"block",color:T.text,fontSize:13,fontWeight:800 }}>{t1}</span><span style={{ display:"block",color:T.sub,fontSize:11,marginTop:2 }}>{t2}</span></span>
+            </div>
+          ))}
         </div>
         <div style={{ ...card }}>
           <div style={{ color:T.text,fontSize:13,fontWeight:800,marginBottom:6 }}>Auto-lock behavior</div>
@@ -21219,6 +21242,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   ];
 
   const [wealthUnlocked, setWealthUnlocked] = useState(false);
+  // How long Invest stays open after its PIN (Settings > PIN, fingerprint & lock): every time (default), 5 minutes, or until Arth is closed (domain/security/investLock.js).
+  const [investLock, setInvestLock] = useState(()=>investLockMode(localStorage.getItem("arth_invest_lock")));
+  useEffect(()=>safeSetLocalStorage("arth_invest_lock",investLock),[investLock]);
+  const wealthLeftAtRef = useRef(null);
   const [showWealthPin, setShowWealthPin] = useState(false);
   const hasAppPin = Boolean(localStorage.getItem("arth_pin")||"");
 
@@ -21251,13 +21278,13 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     if(t==="settings_tab"){ setShowWealthPin(false); setShowSettings(true); setSettingsSection(null); return; }
     if(t==="wealth"){
       if(!hasAppPin){ setShowWealthPin(false); setShowSettings(true); setSettingsSection("security_pin_change"); return; }
-      if(wealthUnlocked){ setShowSettings(false); setTab("wealth"); setSelectedPerson(null); setSelectedGroup(null); }
-      else { setShowSettings(false); setShowWealthPin(true); }
+      if(stillOpen({ mode:investLock, unlocked:wealthUnlocked, leftAt:wealthLeftAtRef.current })){ wealthLeftAtRef.current=null; setShowSettings(false); setTab("wealth"); setSelectedPerson(null); setSelectedGroup(null); }
+      else { if(wealthUnlocked) setWealthUnlocked(false); setShowSettings(false); setShowWealthPin(true); }
       return;
     }
     // Leave wealth, lock it again for next access
     setShowWealthPin(false);
-    if(tab==="wealth") setWealthUnlocked(false);
+    if(tab==="wealth"){ wealthLeftAtRef.current=Date.now(); if(locksOnLeave(investLock)) setWealthUnlocked(false); }
     setShowSettings(false);
     setTab(t);
     setSelectedPerson(null);
@@ -21570,7 +21597,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
 
       {showWealthPin&&hasAppPin&&(
           <div style={{ position:"fixed",inset:0,zIndex:500,background:"rgba(0,0,0,0.92)" }}>
-            <PinScreen isSetup={false} onUnlock={async pin=>{ const stored=localStorage.getItem("arth_pin")||""; const match=stored.length<=6?String(pin)===stored:(await hashPin(pin))===stored; if(match){ if(stored.length<=6){ const h=await hashPin(pin); safeSetLocalStorage("arth_pin",h); } setWealthUnlocked(true); setShowWealthPin(false); setTab("wealth"); } }}/>
+            <PinScreen isSetup={false} onUnlock={async pin=>{ const stored=localStorage.getItem("arth_pin")||""; const match=stored.length<=6?String(pin)===stored:(await hashPin(pin))===stored; if(match){ if(stored.length<=6){ const h=await hashPin(pin); safeSetLocalStorage("arth_pin",h); } wealthLeftAtRef.current=null; setWealthUnlocked(true); setShowWealthPin(false); setTab("wealth"); } }}/>
           </div>
         )}
 

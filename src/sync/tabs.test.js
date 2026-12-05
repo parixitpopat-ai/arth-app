@@ -101,6 +101,7 @@ test("DATA_KEYS is exactly the persisted synced data: every other persisted key 
     arth_pin_locked_until: "session-only lock timer", arth_txn_draft: "unsaved Add-transaction draft; device-only by design", arth_nl_card_note_seen: "typed-entry card note shown-count; a per-device UI counter", arth_data_owner: "which account the data on THIS device belongs to (account-isolation guard); must never sync",
     arth_recovery_notice: "one-time note that a damaged list was restored from a backup on THIS phone; device-only", arth_damaged_: "PREFIX: a copy of damaged text kept aside (arth_damaged_<key>) on THIS phone; device-only",
     arth_weekly_notif: "whether THIS phone shows the weekly summary notification; device-only by design (it is this phone's notification permission and alarm)",
+    arth_invest_lock: "how long Invest stays open after the PIN (every time / 5 minutes / until Arth is closed); a privacy choice that belongs to THIS phone",
     arth_sms_pending: "bank messages caught on THIS phone, waiting for accept/discard; device-only by design (they are this phone's messages)", arth_sms_handled: "ids of bank messages already accepted/discarded on this phone; device-only",
     arth_outlook_dups_dismissed: "pairs of Outlook entries the person said are not duplicates, on THIS phone; a device-only convenience (flags are only a best guess)",
     arth_holding_values: "units, today's price and scheme code per holding (what it is worth now), on THIS phone; prices are looked up again, units are typed once per phone",

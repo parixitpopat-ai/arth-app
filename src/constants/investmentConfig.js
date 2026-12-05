@@ -33,7 +33,8 @@ export const getInvestmentGroupMeta = inv => {
   const type = String(inv?.type || "custom");
   const folioNo = String(inv?.folioNo || "").trim();
   const name = String(inv?.name || "Investment").trim() || "Investment";
-  if(type === "mf" && folioNo) return { key:`${type}|folio|${folioNo.toLowerCase()}`, folioNo, primaryName:name };
+  // a mutual fund's folio, a PPF's or a Fixed Deposit's account number: holdings with the same number are one holding
+  if((type === "mf" || type === "ppf" || type === "fd") && folioNo) return { key:`${type}|folio|${folioNo.toLowerCase()}`, folioNo, primaryName:name };
   const normalizedName = normalizeVendorText(name);
   if(normalizedName) return { key:`${type}|name|${normalizedName}`, folioNo:"", primaryName:name };
   return { key:`${type}|single|${String(inv?.linkedInvestmentId || inv?.id || name)}`, folioNo:"", primaryName:name };
