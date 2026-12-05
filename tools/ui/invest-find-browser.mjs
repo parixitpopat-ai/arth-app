@@ -33,6 +33,8 @@ await T("invest-search").fill("12345"); await p.waitForTimeout(300);
 rec("IF4 a folio number finds its fund", (await rows()).length === 1 && /Axis Test Fund/.test((await rows())[0]), await rows());
 await T("invest-search").fill("ppf"); await p.waitForTimeout(300);
 rec("IF5 a name or kind finds it too", (await rows()).length === 1 && /PPF SBI Test/.test((await rows())[0]), await rows());
+await T("invest-search").fill("test parag"); await p.waitForTimeout(300);
+rec("IF5b several words of the name, in any order, find it", (await rows()).length === 1 && /Parag Test Fund/.test((await rows())[0]), await rows());
 await T("invest-search").fill("zzzz"); await p.waitForTimeout(300);
 rec("IF6 nothing matching says so", (await T("invest-none").count()) === 1 && (await rows()).length === 0, {});
 await T("invest-search").fill(""); await p.waitForTimeout(300);

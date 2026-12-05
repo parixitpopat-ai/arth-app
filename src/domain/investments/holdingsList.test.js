@@ -54,3 +54,11 @@ test("H6 odd input does not throw: no items, no name, several entries, account-o
   assert.equal(acc.sub, "1 account · tracked in Wealth"); assert.equal(acc.name, "Savings FD");
   assert.doesNotThrow(() => searchHoldings([odd, many, acc], "x"));
 });
+
+test("H7 several words find a fund in any order, and every word must match", () => {
+  assert.deepEqual(searchHoldings(rows, "parikh cap").map(r => r.id), ["f2"]);
+  assert.deepEqual(searchHoldings(rows, "cap parag").map(r => r.id), ["f2"]);
+  assert.deepEqual(searchHoldings(rows, "axis fund").map(r => r.id), ["f1"]);
+  assert.deepEqual(searchHoldings(rows, "parag zzz"), []);
+  assert.deepEqual(searchHoldings(rows, "AXIS").map(r => r.id), ["f1"]);       // capitals do not matter
+});

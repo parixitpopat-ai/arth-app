@@ -38,7 +38,9 @@ export function searchHoldings(rows, query) {
   const q = String(query || "").trim();
   if (!q) return rows.slice();
   const nq = norm(q), amt = isAmountQuery(q) ? P(String(q).replace(/,/g, "")) : null;
-  const text = r => nq && (norm(r.name).includes(nq) || norm(r.folioNo).includes(nq) || norm(r.typeName).includes(nq));
+  const words = q.toLowerCase().split(/\s+/).map(norm).filter(Boolean);   // "parikh cap" finds "Parag Parikh Flexi Cap": every word must appear, in any order
+  const text = r => nq && (norm(r.name).includes(nq) || norm(r.folioNo).includes(nq) || norm(r.typeName).includes(nq)
+    || (words.length > 1 && words.every(w => norm(`${r.name} ${r.folioNo} ${r.typeName}`).includes(w))));
   const byAmount = r => amt != null && r.amounts.some(a => P(a) === amt);
   const hit = rows.map((r, i) => ({ r, i, a: byAmount(r), t: text(r) })).filter(x => x.a || x.t);
   return hit.sort((x, y) => (y.a - x.a) || (x.i - y.i)).map(x => x.r);
