@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { holdingRow, searchHoldings, groupHoldings, isAmountQuery } from "./holdingsList.js";
+import { holdingRow, searchHoldings, groupHoldings, isAmountQuery, sameAmount } from "./holdingsList.js";
 
 const MF = { id: "mf", name: "Mutual Funds / SIP", icon: "📈", color: "#3b82f6" }, FD = { id: "fd", name: "Fixed Deposit", icon: "🏦", color: "#f59e0b" }, PPF = { id: "ppf", name: "PPF", icon: "🏛️", color: "#8b5cf6" };
 const fmt = n => Number(n).toLocaleString("en-IN");
@@ -61,4 +61,8 @@ test("H7 several words find a fund in any order, and every word must match", () 
   assert.deepEqual(searchHoldings(rows, "axis fund").map(r => r.id), ["f1"]);
   assert.deepEqual(searchHoldings(rows, "parag zzz"), []);
   assert.deepEqual(searchHoldings(rows, "AXIS").map(r => r.id), ["f1"]);       // capitals do not matter
+});
+
+test("H8 sameAmount compares to the paisa and ignores commas", () => {
+  assert.equal(sameAmount(2000, "2,000"), true); assert.equal(sameAmount("2000.00", 2000), true); assert.equal(sameAmount(2000, 2000.01), false); assert.equal(sameAmount(0, ""), true);
 });

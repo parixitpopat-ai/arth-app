@@ -240,7 +240,7 @@ import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
 import { smsDebitsForPayback, suggestPersonForSms, paybackFromSms } from "./domain/person/paybackSms";
 import { outstandingItems, buildOutstandingMessage } from "./domain/person/outstandingMessage";
-import { holdingRow, searchHoldings, groupHoldings } from "./domain/investments/holdingsList";
+import { holdingRow, searchHoldings, groupHoldings, isAmountQuery, sameAmount } from "./domain/investments/holdingsList";
 import { investLockMode, locksOnLeave, stillOpen } from "./domain/security/investLock";
 import { isPaidByOther, getPaidByPayable } from "./domain/person/paidBy";
 import { getEmiInstalmentDates } from "./domain/loans/emiInstalments";
@@ -5236,10 +5236,20 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           if(!folioQuery && !nameQuery) return true;
           const templateFolio = normalizeVendorText(template.folioNo);
           const templateName = normalizeVendorText(template.name);
+          // typing an AMOUNT in the box finds the holding whose SIP is that amount (a 2,000 debit is the 2,000 SIP)
+          if(isAmountQuery(investFolio) && sameAmount(template.amount, investFolio)) return true;
           return (folioQuery && (templateFolio.includes(folioQuery) || folioQuery.includes(templateFolio))) || (nameQuery && templateName.includes(nameQuery));
         })
         .slice(0,5);
     },[txnType,investType,hasFolioBox,investFolio,who,investmentTemplateOptions]);
+    // The amount already in the form (a bank debit you tapped on) finds the holding with that SIP: shown as a card to tap, before you have to search for anything.
+    const investmentAmountMatches = useMemo(()=>{
+      if(txnType!=="investment" || !(amt>0)) return [];
+      const matches = investmentTemplateOptions.filter(t=>sameAmount(t.amount, amt));
+      const whoKey = normalizeVendorText(who);
+      if(whoKey && matches.some(t=>normalizeVendorText(t.name)===whoKey)) return [];   // you already picked one of them
+      return matches.slice(0,4);
+    },[txnType,amt,who,investmentTemplateOptions]);
     const applyInvestmentTemplate = useCallback(template=>{
       if(!template) return;
       setInvestType(template.type || "mf");
@@ -7197,6 +7207,17 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             )}
             {txnType==="investment"&&(
               <div style={{ display:"flex",flexDirection:"column",gap:10 }}>
+                {investmentAmountMatches.length>0&&(
+                  <div data-testid="invest-amount-match" style={{ background:T.accent+"14",border:`1px solid ${T.accent}55`,borderRadius:14,padding:"10px 12px" }}>
+                    <div style={{ color:T.sub,fontSize:11,marginBottom:6 }}>{investmentAmountMatches.length>1?`${sym}${fmt(amt)} matches these. Tap yours to fill the form.`:`${sym}${fmt(amt)} matches this. Tap it to fill the form.`}</div>
+                    {investmentAmountMatches.map(t=>(
+                      <button key={t.key} type="button" data-testid="invest-amount-match-option" onClick={()=>applyInvestmentTemplate(t)} style={{ display:"block",width:"100%",textAlign:"left",minHeight:48,padding:"8px 10px",marginTop:4,background:T.card,border:`1px solid ${T.border}`,borderRadius:10,cursor:"pointer",fontFamily:"Inter,sans-serif" }}>
+                        <div style={{ color:T.text,fontSize:13,fontWeight:800 }}>{t.name}</div>
+                        <div style={{ color:T.sub,fontSize:11,marginTop:2 }}>{t.folioNo?`${t.type==="mf"?"Folio":"Account"} ${t.folioNo} · `:""}{sym}{fmt(t.amount)}{t.freq?` · ${investmentFreqLabel(t.freq)}`:""}{t.accId?` · ${getAcc(t.accId).name}`:""}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div>
                   <span style={lbl}>Type</span>
                   <InvestmentTypeChips value={investType} onChange={t=>{ if(t!==investType) setInvestFolio(""); setInvestType(t); }} />
@@ -16045,6 +16066,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             "Edit a bill in one tap: on a provider account's page (Plan > Billers > the provider), each bill in the list now has its own Edit button next to it, and so does the open bill, so you no longer have to open the bill and then tap Edit.",
             "Add investment: a PPF or a Fixed Deposit now has an Account no. box with the list of your existing PPFs or Deposits, like Folio No. for a mutual fund. Tap one and it fills the name, amount, frequency, paying account and start date.",
             "Fixed: picking an existing PPF or Deposit that had no account number saved put its NAME in the Account no. box. It now stays empty with a note to type the number once; Arth then adds it to that account's earlier entries (so they stay one holding) and fills it by itself from then on.",
+            "Add investment from a bank debit: when the amount in the form (for example the 2,000 from a bank message) is the SIP of one or more of your holdings, they appear as cards under the amount; tap yours and the name, folio or account number, frequency, paying account and start date are filled. Typing an amount in the Folio / Account no. box finds them too.",
             "Investments, easier to find: the Investments screen is one searchable list. The fund's name leads (the folio or account number is the small line), and the search finds a holding by name, folio or account number, or by an amount: type 2000 and you get the ₹2,000 SIP. The folio page opens on what it is worth, with the entries; the Units and NAV boxes are behind \"Update today's price\". Settings > PIN, fingerprint & lock has a new choice for Invest: ask for the PIN every time (the default), stay open for 5 minutes, or until you close Arth.",
             "Fixed: the new Edit button next to a bill on a provider account's page did nothing you could see, because the Edit Bill form opened behind that page. The form now opens on top, and you come back to the provider's page when you save or cancel.",
             "Investments worth what they are worth now: open a mutual fund, stock, gold or crypto holding and add today's price (a fund can look its NAV up by name or scheme code). Net worth then counts units x price instead of the money put in, and shows the gain. Units are worked out from your entries (amount / NAV bought at; stocks and gold use the units on each entry) or you type your real units. A failed lookup keeps the old value and says why. Funds with a scheme code refresh once a day when Arth opens, or tap \"↻ NAV\" on Investments. Stock, gold and crypto prices are typed, with their date. Saved on this phone.",

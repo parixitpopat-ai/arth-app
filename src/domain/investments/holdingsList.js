@@ -30,6 +30,9 @@ export function holdingRow(folio, typeMeta, { fmt = n => String(n), sym = "₹" 
   };
 }
 
+/** Is `a` the same amount as `b`, to the paisa? (strings with commas are fine) */
+export const sameAmount = (a, b) => P(String(a).replace(/,/g, "")) === P(String(b).replace(/,/g, ""));
+
 /** A search box that holds only digits (and commas or a decimal point) of 3 or more digits is an AMOUNT: it finds a holding whose SIP or entry is exactly that amount. */
 export function isAmountQuery(q) { return /^[\d,]+(\.\d+)?$/.test(String(q || "").trim()) && String(q).replace(/\D/g, "").length >= 3; }
 
