@@ -33,3 +33,19 @@ export function paybackFromSms(item) {
     ...(item.upiId ? { upiId: item.upiId } : {}),
   };
 }
+
+/**
+ * The one person a waiting CREDIT most likely is repaying: someone who owes you. `owesMeByPerson` is { personId: rupees they owe you }.
+ * A person whose saved UPI id is the sender's, who owes you something, comes first; else the only person who owes exactly that amount.
+ * Two people, or nobody, gives "" — Arth never guesses between people.
+ */
+export function suggestPayerForSms(item, owesMeByPerson, people = []) {
+  if (!item || item.unreadable || item.status !== "new" || !(Number(item.amountPaise) > 0)) return "";
+  const owes = id => paise((owesMeByPerson || {})[id]) > 0;
+  if (item.upiId) {
+    const byUpi = (people || []).filter(p => p && owes(p.id) && (p.upiIds || []).some(u => String(u).toLowerCase() === String(item.upiId).toLowerCase()));
+    if (byUpi.length === 1) return String(byUpi[0].id);
+  }
+  const hits = Object.keys(owesMeByPerson || {}).filter(id => paise(owesMeByPerson[id]) === item.amountPaise);
+  return hits.length === 1 ? hits[0] : "";
+}

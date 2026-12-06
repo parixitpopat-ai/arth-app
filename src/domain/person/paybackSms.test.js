@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { smsDebitsForPayback, suggestPersonForSms, paybackFromSms } from "./paybackSms.js";
+import { smsDebitsForPayback, suggestPersonForSms, suggestPayerForSms, paybackFromSms } from "./paybackSms.js";
 import { buildPaybackTxn } from "./payback.js";
 import { itemStatuses } from "../sms/smsPending.js";
 import { withImportKeys } from "../imports/statement.js";
@@ -54,4 +54,15 @@ test("PS6 a typed reference matches the message later, even days apart; a differ
   assert.equal(hit.status, "match"); assert.equal(hit.matchId, "t1");
   assert.equal(itemStatuses([it], { txns: [typed("999999999999")], accounts })[0].status, "new");
   assert.equal(itemStatuses([it], { txns: [typed("")], accounts })[0].status, "new");   // no reference, four days apart: Arth does not guess
+});
+
+test("PB-IN: a credit is matched to the one person who owes that amount, or whose UPI id it came from", () => {
+  const cr = (o = {}) => ({ status: "new", amountPaise: 22000, ...o });
+  assert.equal(suggestPayerForSms(cr(), { x: 220, y: 90 }), "x");
+  assert.equal(suggestPayerForSms(cr(), { x: 220, y: 220 }), "", "two people owe the same: no guess");
+  assert.equal(suggestPayerForSms(cr(), { x: 100 }), "", "nobody owes exactly that");
+  assert.equal(suggestPayerForSms(cr({ upiId: "Y@UPI" }), { x: 220, y: 500 }, [{ id: "y", upiIds: ["y@upi"] }]), "y", "UPI id wins over the amount");
+  assert.equal(suggestPayerForSms(cr({ upiId: "y@upi" }), { x: 100 }, [{ id: "y", upiIds: ["y@upi"] }]), "", "their UPI id but they owe nothing: no suggestion");
+  assert.equal(suggestPayerForSms({ status: "new", amountPaise: -22000 }, { x: 220 }), "", "money out is not a repayment");
+  assert.equal(suggestPayerForSms(cr({ status: "saved" }), { x: 220 }), "");
 });

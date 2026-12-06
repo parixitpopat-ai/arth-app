@@ -238,7 +238,7 @@ import { readClipboardText, PASTE_BLOCKED_MESSAGE, PASTE_EMPTY_MESSAGE } from ".
 import { QUICK_FILTERS, matchesQuickFilter } from "./domain/transactions/quickFilters";
 import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
-import { smsDebitsForPayback, suggestPersonForSms, paybackFromSms } from "./domain/person/paybackSms";
+import { smsDebitsForPayback, suggestPersonForSms, suggestPayerForSms, paybackFromSms } from "./domain/person/paybackSms";
 import { outstandingItems, buildOutstandingMessage } from "./domain/person/outstandingMessage";
 import { holdingRow, searchHoldings, groupHoldings, isAmountQuery, sameAmount } from "./domain/investments/holdingsList";
 import { investLockMode, locksOnLeave, stillOpen } from "./domain/security/investLock";
@@ -19444,6 +19444,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             const draft=smsInbox.accept(it);
             const owedMap=Object.fromEntries(Object.entries(settlements).map(([id,st])=>[id,Number(st?.iOweGross ?? st?.iOwe ?? 0)]).filter(([,v])=>v>0));
             const sugId=suggestPersonForSms(it,owedMap); const sugName=sugId?(people.find(x=>String(x.id)===String(sugId))?.name||""):"";
+            const owesMeMap=Object.fromEntries(Object.entries(settlements).map(([id,st])=>[id,Number(st?.owesMe||0)]).filter(([,v])=>v>0));
+            const payerId=suggestPayerForSms(it,owesMeMap,people); const payerName=payerId?(people.find(x=>String(x.id)===String(payerId))?.name||""):"";
+            const openRepayment=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType("settlement_in"); setAddPrefill({ ...draft.prefill, settlementKind:"repayment", settlePersonId:payerId }); setShowAdd(true); onClose(); };
             const openForm=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType(draft.type); setAddPrefill(draft.prefill); setShowAdd(true); onClose(); };
             return (
               <div key={it.id} data-testid="sms-item" data-status={it.status} style={{ background:T.info+"14",border:`1px solid ${T.info}33`,borderRadius:14,padding:"12px 14px",marginBottom:8 }}>
@@ -19456,7 +19459,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 </div>
                 {hit&&<div data-testid="sms-hit-note" style={{ color:T.warn,fontSize:11,marginTop:6 }}>{hit.isPersonPayback?`You already recorded paying ${hit.merchant||"them"} back (${formatShortDate(hit.date)||hit.date}). Link it so this message is not counted twice.`:`Looks like your entry “${hit.merchant||hit.desc||"entry"}” (${formatShortDate(hit.date)||hit.date}). Link it instead of adding a copy.`}</div>}
                 {sugName&&<div data-testid="sms-settle-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Paying back {sugName}? You owe {sugName} {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
+                {payerName&&<div data-testid="sms-payer-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Is {payerName} paying you back? {payerName} owes you {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
                 <div style={{ display:"flex",gap:6,marginTop:8,flexWrap:"wrap" }}>
+                  {payerName&&<button data-testid="sms-repaid" onClick={openRepayment} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>{payerName} paid me back</button>}
                   {hit&&<button data-testid="sms-link" onClick={()=>{
                     // An entry takes one bank-message link. If this one already has its link, Link adds nothing; the person has still said "this message is that entry",
                     // so the card is cleared either way and the message says which happened (it used to say "Linked" while nothing changed and the card stayed).
