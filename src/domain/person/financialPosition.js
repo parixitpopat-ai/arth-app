@@ -1,3 +1,4 @@
+import { tagClaimsRemaining } from "../shared/tagClaim.js";
 // domain/person/financialPosition.js
 //
 // Pure. Reads the existing, authoritative settlements[p.id] shape — never
@@ -88,14 +89,14 @@ export function getFinancialPositionBreakdown(personId, txns, bills, meId) {
           items.push({ id: t.id, kind: "txn", desc: t.desc || t.merchant || "Expense", amount, mode: "owesMe", date: t.date || null, transactionRef: t.transactionRef || null });
         }
       } else if (t.forPerson && t.forPerson === personId && personId !== meId) {
-        const amt = Number(t.tagPersonAmount || 0) > 0 ? Number(t.tagPersonAmount) : (t.tagMode === "person" ? Number(t.amount || 0) : 0);
+        const amt = tagClaimsRemaining(t, personId).forPerson;
         if (amt > 0) {
           items.push({ id: t.id, kind: "txn", desc: t.desc || t.merchant || "Expense", amount: amt, mode: "owesMe", date: t.date || null, transactionRef: t.transactionRef || null });
         }
       } else {
-        const tagItem = (t.tagItems || []).find(item => item.targetType === "person" && item.targetId === personId && personId !== meId && Number(item.amount || 0) > 0);
-        if (tagItem) {
-          items.push({ id: t.id, kind: "txn", desc: t.desc || t.merchant || "Expense", amount: Number(tagItem.amount), mode: "owesMe", date: t.date || null, transactionRef: t.transactionRef || null });
+        const tagItem = personId !== meId && (t.tagItems || []).some(item => item.targetType === "person" && item.targetId === personId && Number(item.amount || 0) > 0) ? tagClaimsRemaining(t, personId).items : 0;
+        if (tagItem > 0) {
+          items.push({ id: t.id, kind: "txn", desc: t.desc || t.merchant || "Expense", amount: Number(tagItem), mode: "owesMe", date: t.date || null, transactionRef: t.transactionRef || null });
         }
       }
 

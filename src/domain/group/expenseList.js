@@ -1,3 +1,4 @@
+import { tagClaimsRemaining } from "../shared/tagClaim.js";
 // domain/group/expenseList.js
 //
 // A group's EXPENSES, itemised: every expense and bill tagged to the group in a period, each with its total, who paid, and what each member owes for it.
@@ -78,7 +79,7 @@ export function buildGroupExpenseList({ groupId, memberIds = [], meId = null, in
   };
   // each part also says how much of it is still unpaid (`remaining`): a member's unpaid share, the group's unpaid allocation; the person's own part and a bare tag owe nothing
   // What a person tagged on an expense (no share recorded) owes: the same rule the balances use (tagPersonAmount, else the whole amount for a "they owe me back" tag, else nothing: a bare tag)
-  const tagClaim = t => { const a = Number(t.tagPersonAmount || 0); return R(a > 0 ? P(a) : (t.tagMode === "person" ? P(t.amount) : 0)); };
+  const tagClaim = t => R(P(tagClaimsRemaining(t, t.forPerson).forPerson));
   const partsOf = ({ shares, total, yourShare, forPerson, groupAmt = 0, groupRem = 0, tagRem = 0, anyone = false }) => {
     const out = shares.map(x => ({ personId: x.personId, name: x.name, amount: x.amount, remaining: x.remaining }));
     if (shares.length) { if (yourShare > 0 && meId != null) out.push({ personId: meId, name: nameOf(meId), amount: yourShare, remaining: 0 }); return out; }

@@ -306,6 +306,7 @@ import { RangeFieldGrid, RangeField, MonthRangeSheet } from "./components/RangeF
 import CashFlowScreen, { CashFlowCard } from "./screens/CashFlowScreen";
 import ReportsScreen, { ReportsCard } from "./screens/ReportsScreen";
 import { computeLine, describeLine, reconcileLines, rateUnitsFor, defaultRateUnit } from "./domain/transactions/itemLineMath";
+import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
   EDUCATION_CAT_ID, EDUCATION_SUB_DESC, EDU_SUB, findEducationCategory, roleOfEducationSub, ensureEducationCategory, feeKindForEducationSub, educationSubNeedsPeriod,
@@ -2456,17 +2457,19 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           const pid=t.forPerson;
           const alreadyCounted = t.people?.[pid]?.mode==="owes"&&!t.people[pid]?.settled;
           if(!alreadyCounted){
-            const amt = Number(t.tagPersonAmount||0)>0 ? Number(t.tagPersonAmount) : (t.tagMode==="person"?Number(t.amount||0):0);
+            const amt = tagClaimsRemaining(t,pid).forPerson;
             if(amt>0) receivables[pid]=(receivables[pid]||0)+amt;
           }
         }
         // tagItems person entries → count as receivable (skip self)
+        const tagItemPids=new Set();
         (t.tagItems||[]).forEach(item=>{
           if(item.targetType!=="person"||!item.targetId||item.targetId===meId||!Number(item.amount||0)) return;
           const pid=item.targetId;
           if(t.people?.[pid]?.mode==="owes"&&!t.people[pid].settled) return;
-          receivables[pid]=(receivables[pid]||0)+Number(item.amount);
+          tagItemPids.add(pid);
         });
+        tagItemPids.forEach(pid=>{ const a=tagClaimsRemaining(t,pid).items; if(a>0) receivables[pid]=(receivables[pid]||0)+a; });
       }
 
       if(t.type==="settlement_in"&&t.fromPersonId&&Number(t.extraAmount||0)>0&&(t.settlementLinks||[]).length>0){
@@ -2840,7 +2843,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       if(t.forPerson && t.forPerson!==meId && t.tagMode==="person"){
         const pid = t.forPerson;
         if(!peopleMap[pid]) { // not already counted above
-          const amt = Number(t.tagPersonAmount||0)>0 ? Number(t.tagPersonAmount) : Number(t.amount||0);
+          const amt = tagClaimsRemaining({ ...t, tagPersonAmount:Number(t.tagPersonAmount||0)>0?t.tagPersonAmount:t.amount },pid).forPerson;
           if(amt>0) map[pid] = (map[pid]||0) + amt;
         }
       }
@@ -3122,12 +3125,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         const info = t.people?.[personId] || t.splitPeople?.[personId];
         if(info?.mode==="owes" && !info?.settled && remainingShare(info)>0) return true;
         // Also catch forPerson + tagMode=person (old txns before people map fix)
-        if(String(t.forPerson||"")===String(personId) && t.tagMode==="person" && !info) return true;
+        if(String(t.forPerson||"")===String(personId) && t.tagMode==="person" && !info) return tagClaimsRemaining(t,personId).forPerson>0;
         return false;
       })
       .map(t=>{
         const info = t.people?.[personId] || t.splitPeople?.[personId];
-        const amt = info ? remainingShare(info) : (Number(t.tagPersonAmount||0)||Number(t.amount||0));
+        const amt = info ? remainingShare(info) : tagClaimsRemaining({ ...t, tagPersonAmount:Number(t.tagPersonAmount||0)||Number(t.amount||0) },personId).total;
         return ({
           key:`txn:${t.id}`,
           kind:"txn",
@@ -3169,11 +3172,11 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       const viaFP = t.forPerson===personId && Number(t.tagPersonAmount||0)>0;
       const viaTI = t.tagItems?.some(i=>i.targetType==="person"&&i.targetId===personId&&Number(i.amount||0)>0);
       if(!viaFP&&!viaTI) return false;
-      return !(t.people?.[personId]?.mode==="owes"&&!t.people?.[personId]?.settled);
+      if(t.people?.[personId]?.mode==="owes"&&!t.people?.[personId]?.settled) return false;
+      if(txnItemIdSet.has(t.id)) return false; // already listed as a txn row
+      return tagClaimsRemaining(t,personId).total>0;
     }).map(t=>{
-      const amt = (t.forPerson===personId && Number(t.tagPersonAmount||0)>0)
-        ? Number(t.tagPersonAmount)
-        : Number(t.tagItems?.find(i=>i.targetType==="person"&&i.targetId===personId)?.amount||0);
+      const amt = tagClaimsRemaining(t,personId).total;
       return { key:`tagged:${t.id}`, kind:"tagged", id:t.id, date:t.date||"",
         title:t.desc||t.merchant||"Expense",
         subtitle:[formatShortDate(t.date)||t.date,"attributed"].filter(Boolean).join(" · "),
@@ -3309,14 +3312,20 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       }));
     }
 
-    // tagged (attributed) items — convert attribution to a settled split entry
-    const taggedLinks = links.filter(l=>l.kind==="tagged");
-    if(personId && taggedLinks.length){
+    // Tagged claims (an item or amount given to a person, no split share): what they pay back is kept on the expense
+    // (tagSettled, domain/shared/tagClaim.js) so every balance, the group and the statement take it off.
+    const tagPayLinks = links.filter(l=>l.kind==="tagged"||l.kind==="txn"||l.kind==="group-txn");
+    if(tagPayLinks.length){
       setTxns(prev=>prev.map(t=>{
-        const link=taggedLinks.find(l=>String(l.id)===String(t.id));
+        if(t.type!=="expense") return t;
+        const link=tagPayLinks.find(l=>String(l.id)===String(t.id));
         if(!link) return t;
-        if(t.people?.[personId]) return t; // already has a split entry
-        return { ...t, people:{ ...(t.people||{}), [personId]:{ amount:link.amount, mode:"owes", settled:true, settledAmt:link.amount, remainingAmt:0 } } };
+        const pid=link.personId||personId;
+        if(!pid || t.people?.[pid]) return t; // a split share is settled by the branches above
+        const { applied, tagSettled } = applyTagPayment(t, pid, link.amount);
+        if(!(applied>0)) return t;
+        const cap=Number(t.groupCollectiveAmount||0);
+        return { ...t, tagSettled, ...(cap>0?{groupCollectiveSettledAmt:Math.min(cap,Number(t.groupCollectiveSettledAmt||0)+applied)}:{}) };
       }));
     }
   },[]);
