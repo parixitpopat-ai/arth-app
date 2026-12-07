@@ -307,6 +307,7 @@ import CashFlowScreen, { CashFlowCard } from "./screens/CashFlowScreen";
 import ReportsScreen, { ReportsCard } from "./screens/ReportsScreen";
 import { computeLine, describeLine, reconcileLines, rateUnitsFor, defaultRateUnit } from "./domain/transactions/itemLineMath";
 import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
+import { categoryShares } from "./domain/shared/categoryShares";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
   EDUCATION_CAT_ID, EDUCATION_SUB_DESC, EDU_SUB, findEducationCategory, roleOfEducationSub, ensureEducationCategory, feeKindForEducationSub, educationSubNeedsPeriod,
@@ -2419,15 +2420,14 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     setShowAddInvestment(true);
   },[accounts,getInvestmentTxn]);
 
-  const byCat = useMemo(()=>cats.map(c=>({
-    name:c.name,
-    value:expenses.filter(expense=>getTxnCategoryIds(expense).includes(c.id)).reduce((sum,expense)=>{
-      const txnCatIds = getTxnCategoryIds(expense);
-      const catCount = txnCatIds.length || 1;
-      return sum+(getMyExpenseAmount(expense)/catCount);
-    },0),
-    color:c.color,id:c.id,icon:c.icon,budget:c.budget
-  })).filter(c=>c.value>0),[expenses,cats,getMyExpenseAmount]);
+  // Each expense lands in its categories by its own amounts (domain/shared/categoryShares.js), not evenly.
+  const byCat = useMemo(()=>{
+    const sums = {};
+    expenses.forEach(expense=>{ Object.entries(categoryShares(expense,getMyExpenseAmount(expense),getTxnCategoryIds(expense))).forEach(([cid,v])=>{ sums[cid]=(sums[cid]||0)+v; }); });
+    return cats.map(c=>({
+      name:c.name, value:sums[c.id]||0, color:c.color,id:c.id,icon:c.icon,budget:c.budget
+    })).filter(c=>c.value>0);
+  },[expenses,cats,getMyExpenseAmount]);
 
   // The category wheel also shows what has NO category, so that spending is never silently missing from it.
   const byCatShown = useMemo(()=>{
@@ -11444,7 +11444,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           const amt = getMyExpenseAmount(t);
           if(amt<=0) return;
           const tCats = (t.catIds||[t.catId]).filter(Boolean);
-          tCats.forEach(cid=>{ map[cid]=(map[cid]||0)+amt/tCats.length; });
+          Object.entries(categoryShares(t,amt,tCats)).forEach(([cid,v])=>{ map[cid]=(map[cid]||0)+v; });
         });
         return map;
       };
@@ -16484,7 +16484,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             const amt = getMyExpenseAmount(e);
             if(amt<=0) return;
             const tCats = (e.catIds||[e.catId]).filter(Boolean);
-            tCats.forEach(cid=>{ catSpendTotals[cid] = (catSpendTotals[cid]||0) + amt/tCats.length; });
+            Object.entries(categoryShares(e,amt,tCats)).forEach(([cid,v])=>{ catSpendTotals[cid] = (catSpendTotals[cid]||0) + v; });
           });
           return cats.map(cat=>{
           const spent=catSpendTotals[cat.id]||0;
@@ -17193,7 +17193,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 const nextLabel=new Date(`${nextKey}-01T00:00:00`).toLocaleString("en-IN",{ month:"long" });
                 const tx=k=>txns.filter(t=>t.type==="expense"&&(t.date||"").startsWith(k));
                 const floorOf=(scopeType,scopeId)=>getMandatoryCommitmentsTotal(getCommitmentsForScope(mandatoryCommitments,scopeType,scopeId).filter(c=>!(c.skippedMonths||[]).includes(viewMonth)));
-                const catSpend=(k,cid)=>tx(k).reduce((sum,t)=>{ const ids=getTxnCategoryIds(t); return ids.includes(cid)?sum+getMyExpenseAmount(t)/(ids.length||1):sum; },0);
+                const catSpend=(k,cid)=>tx(k).reduce((sum,t)=>{ const ids=getTxnCategoryIds(t); return ids.includes(cid)?sum+(categoryShares(t,getMyExpenseAmount(t),ids)[cid]||0):sum; },0);
                 const grpSpend=(k,g)=>tx(k).reduce((sum,t)=>{
                   if(t.groupId===g.id||t.tagGroup===g.id||t.taggedGroupId===g.id) return sum+Number(t.amount||0);
                   const ga=t.groupAllocations?.find(a=>a.groupId===g.id); return ga?sum+Number(ga.amount||0):sum;
@@ -17531,8 +17531,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             const amt = getPersonAttributedAmount(t,p.id);
             if(amt<=0) return;
             const tCats = (t.catIds||[t.catId]).filter(Boolean);
-            tCats.forEach(cid=>{
-              const share = amt/tCats.length;
+            Object.entries(categoryShares(t,amt,tCats)).forEach(([cid,share])=>{
               catTotals[cid] = (catTotals[cid]||0)+share;
               if(!catTxns[cid]) catTxns[cid]=[];
               catTxns[cid].push({t,share});
@@ -17591,7 +17590,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               const amt = getPersonAttributedAmount(t,p.id);
               if(amt<=0) return;
               const tCats = (t.catIds||[t.catId]).filter(Boolean);
-              tCats.forEach(cid=>{ catTotals[cid]=(catTotals[cid]||0)+amt/tCats.length; });
+              Object.entries(categoryShares(t,amt,tCats)).forEach(([cid,v])=>{ catTotals[cid]=(catTotals[cid]||0)+v; });
             });
           });
           const catRows = Object.entries(catTotals).map(([cid,amt])=>({ cat:cats.find(c=>String(c.id)===String(cid)), amt })).filter(r=>r.cat).sort((a,b)=>b.amt-a.amt);
@@ -17662,7 +17661,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       if(!tCats.includes(categoryId)) return s;
       const amt = scopeType==="person" ? getPersonCommitmentAmount(t,scopeId) : getGroupCommitmentAmount(t,scopeId);
       if(amt<=0) return s;
-      return s + amt/tCats.length;
+      return s + (categoryShares(t,amt,tCats)[categoryId]||0);
     },0);
     // Plan Ahead PA1-PA5 — the same commitments, shown as Committed (locked) + Free to spend. Display only:
     // amounts, skipped months and over-spend all come from the data above via splitAllocation.
@@ -19240,7 +19239,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                         const amt = getMyExpenseAmount(t);
                         if(amt<=0) return;
                         const tCats = (t.catIds||[t.catId]).filter(Boolean);
-                        tCats.forEach(cid=>{ catTotals[cid]=(catTotals[cid]||0)+amt/tCats.length; });
+                        Object.entries(categoryShares(t,amt,tCats)).forEach(([cid,v])=>{ catTotals[cid]=(catTotals[cid]||0)+v; });
                       });
                       const rows = Object.entries(catTotals).map(([cid,amt])=>({ cat:cats.find(c=>String(c.id)===String(cid)), amt })).filter(r=>r.cat).sort((a,b)=>b.amt-a.amt);
                       if(!rows.length) return <div style={{ color:T.sub,fontSize:11,textAlign:"center",padding:"10px 0" }}>No spend recorded this month.</div>;
