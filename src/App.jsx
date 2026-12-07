@@ -308,6 +308,7 @@ import ReportsScreen, { ReportsCard } from "./screens/ReportsScreen";
 import { computeLine, describeLine, reconcileLines, rateUnitsFor, defaultRateUnit } from "./domain/transactions/itemLineMath";
 import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
 import { categoryShares } from "./domain/shared/categoryShares";
+import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
   EDUCATION_CAT_ID, EDUCATION_SUB_DESC, EDU_SUB, findEducationCategory, roleOfEducationSub, ensureEducationCategory, feeKindForEducationSub, educationSubNeedsPeriod,
@@ -16522,14 +16523,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 </div>
                 <button onClick={()=>setConfirmDeleteCat(cat.id)} style={{ background:"none",border:`1px solid ${T.border}`,color:T.danger,borderRadius:8,padding:"4px 10px",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"Inter,sans-serif" }}>Del</button>
               </div>
-              <div style={{ display:"flex",gap:5,flexWrap:"wrap",marginBottom:8 }}>
-                {cat.subs?.map(s=>(
-                  <span key={s.id} style={{ background:cat.color+"18",color:cat.color,borderRadius:20,padding:"2px 10px",fontSize:11,fontWeight:700,display:"inline-flex",alignItems:"center",gap:4 }}>
-                    {s.name}
-                    <button onClick={()=>setCats(p=>p.map(c=>c.id===cat.id?{...c,subs:c.subs.filter(x=>x.id!==s.id)}:c))} style={{ background:"none",border:"none",cursor:"pointer",color:T.sub,fontSize:10,padding:0 }}>✕</button>
-                  </span>
-                ))}
-              </div>
+              <CategoryItemsEditor cat={cat} catalog={itemCatalog} setCatalog={setItemCatalog} T={T} genId={genId} onRemoveSub={sid=>setCats(p=>p.map(c=>c.id===cat.id?{...c,subs:c.subs.filter(x=>x.id!==sid)}:c))}>
               {addSubTo===cat.id?(
                 <div>
                   <div style={{ display:"flex",gap:6 }}>
@@ -16537,11 +16531,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                     <button onClick={()=>addSubcategories(cat.id)} style={{ background:T.accentSoft,border:`1px solid ${T.accent}33`,color:T.accent,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"Inter,sans-serif" }}>Add</button>
                     <button onClick={()=>{setAddSubTo(null);setSubInput("");}} style={{ background:"none",border:`1px solid ${T.border}`,color:T.sub,borderRadius:8,padding:"7px 10px",cursor:"pointer",fontSize:12,fontFamily:"Inter,sans-serif" }}>✕</button>
                   </div>
-                  <div style={{ color:T.sub,fontSize:10,marginTop:6 }}>Tip: separate multiple items with commas to add them all at once.</div>
+                  <div style={{ color:T.sub,fontSize:10,marginTop:6 }}>Tip: separate several subcategories with commas to add them all at once.</div>
                 </div>
               ):(
-                <button onClick={()=>setAddSubTo(cat.id)} style={{ background:"none",border:`1px dashed ${T.border}`,color:T.sub,borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"Inter,sans-serif" }}>+ subcategory / items</button>
+                <button onClick={()=>setAddSubTo(cat.id)} style={{ background:"none",border:`1px dashed ${T.border}`,color:T.sub,borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"Inter,sans-serif" }}>+ subcategory</button>
               )}
+              </CategoryItemsEditor>
             </div>
           );
         });})()}
