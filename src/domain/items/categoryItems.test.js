@@ -44,3 +44,10 @@ test("CI6: the starter list is clean: unique names, valid units, no empty group"
   }
   assert.ok(STARTER_ITEMS.length >= 300, "starter list size " + STARTER_ITEMS.length);
 });
+
+test("CI7: flours live under Atta, and rice comes as the varieties people buy", () => {
+  const sub = (cat, s) => STARTER_ITEMS.filter(x => x.cat === cat && x.sub === s).map(x => x.name);
+  const atta = sub("Groceries", "Atta"), staples = sub("Groceries", "Staples"), rice = sub("Groceries", "Rice & Grains");
+  for (const f of ["Besan", "Maida", "Rice flour", "Ragi flour", "Jowar flour", "Bajra flour", "Corn flour", "Chakki atta", "Makki atta"]) { assert.ok(atta.includes(f), f + " under Atta"); assert.ok(!staples.includes(f), f + " not under Staples"); }
+  for (const r of ["Basmati rice", "Ukda rice", "Sona masoori rice", "Kolam rice", "Idli rice", "Brown rice"]) assert.ok(rice.includes(r), r);
+});
