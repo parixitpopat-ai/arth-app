@@ -4,4 +4,9 @@
     <string name="title_activity_main">Arth</string>
     <string name="package_name">com.parixitpopat.arth</string>
     <string name="custom_url_scheme">com.parixitpopat.arth</string>
+    <string name="widget_label">Arth quick add</string>
+    <string name="widget_desc">Add a spend or a receipt, or open Bills, in one tap</string>
+    <string name="widget_spent">Spent</string>
+    <string name="widget_received">Received</string>
+    <string name="widget_bill">Pay a bill</string>
 </resources>

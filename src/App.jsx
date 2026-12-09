@@ -240,6 +240,7 @@ import { QUICK_FILTERS, matchesQuickFilter } from "./domain/transactions/quickFi
 import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
 import { suggestQuickSave, quickSaveRecord } from "./domain/sms/quickSave";
+import { useQuickCapture } from "./native/useQuickCapture";
 import { smsDebitsForPayback, suggestPersonForSms, suggestPayerForSms, paybackFromSms } from "./domain/person/paybackSms";
 import { outstandingItems, buildOutstandingMessage } from "./domain/person/outstandingMessage";
 import { holdingRow, searchHoldings, groupHoldings, isAmountQuery, sameAmount } from "./domain/investments/holdingsList";
@@ -2811,6 +2812,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     return ()=>clearTimeout(timer);
   },[]);   // once per opening; the daily limit is the saved date
   const smsInbox = useSmsInbox({ accounts, txns, people, billerAccounts });   // bank messages caught as they arrive (Android app only); proposals, never entries
+  // Phone quick actions (Android app only): the notification's "Save as <category>" taps become expenses, and a widget button opens the Add screen (native/useQuickCapture.js).
+  useQuickCapture({ txns, cats, items:smsInbox.items, saveRecord:createTransactionThroughBoundary, finishItem:smsInbox.done, genId, today:todayStr,
+    onLaunch:l=>{ if(l==="bill"){ setTab("bills"); return; } setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType(l==="income"?"income":"expense"); setAddPrefill({}); setShowAdd(true); } });
   const activePrepaidAlerts = useMemo(()=>getPrepaidAlerts({ billerAccounts, bills, relationships:membershipRelationships, today:new Date(), dismissed:dismissedAlerts }),[billerAccounts,bills,membershipRelationships,dismissedAlerts]);
   const directOwedToMe = useMemo(()=>Object.values(settlements).reduce((s,p)=>s+(p.owesMe||0),0),[settlements]);
   const receivablePeopleList = useMemo(()=>Object.entries(settlements)

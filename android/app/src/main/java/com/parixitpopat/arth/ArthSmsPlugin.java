@@ -178,4 +178,59 @@ public class ArthSmsPlugin extends Plugin {
             call.reject("Could not update the waiting messages: " + e.getMessage());
         }
     }
+
+    /** The app's list of payees it is sure how to file (UPI id and category); SmsReceiver uses it to offer "Save as ..." on a notification. */
+    @PluginMethod
+    public void setQuickRules(PluginCall call) {
+        try {
+            JSONArray rules = call.getArray("rules");
+            SharedPreferences sp = getContext().getSharedPreferences(SmsReceiver.PREFS, Context.MODE_PRIVATE);
+            sp.edit().putString(QuickSave.KEY_RULES, rules == null ? "[]" : rules.toString()).apply();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not save the quick list: " + e.getMessage());
+        }
+    }
+
+    /** The "Save as ..." taps not yet turned into expenses by the app. */
+    @PluginMethod
+    public void takeDecisions(PluginCall call) {
+        try {
+            SharedPreferences sp = getContext().getSharedPreferences(SmsReceiver.PREFS, Context.MODE_PRIVATE);
+            JSObject r = new JSObject();
+            r.put("decisions", new JSArray(sp.getString(QuickSave.KEY_DECISIONS, "[]")));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Could not read the quick saves: " + e.getMessage());
+        }
+    }
+
+    /** The app has made expenses from these taps (by message id) or dropped them. */
+    @PluginMethod
+    public void ackDecisions(PluginCall call) {
+        try {
+            JSONArray ids = call.getArray("ids");
+            Set<String> drop = new HashSet<>();
+            if (ids != null) for (int i = 0; i < ids.length(); i++) drop.add(ids.getString(i));
+            SharedPreferences sp = getContext().getSharedPreferences(SmsReceiver.PREFS, Context.MODE_PRIVATE);
+            JSONArray list = new JSONArray(sp.getString(QuickSave.KEY_DECISIONS, "[]"));
+            JSONArray keep = new JSONArray();
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject o = list.getJSONObject(i);
+                if (!drop.contains(o.optString("id"))) keep.put(o);
+            }
+            sp.edit().putString(QuickSave.KEY_DECISIONS, keep.toString()).apply();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not update the quick saves: " + e.getMessage());
+        }
+    }
+
+    /** What the widget button that opened the app asked for; reading it clears it. */
+    @PluginMethod
+    public void takeLaunchAction(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("action", MainActivity.takeQuickAction());
+        call.resolve(r);
+    }
 }

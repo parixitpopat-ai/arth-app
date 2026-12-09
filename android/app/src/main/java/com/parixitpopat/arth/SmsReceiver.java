@@ -133,6 +133,11 @@ public class SmsReceiver extends BroadcastReceiver {
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(pub.build());
             if (pi != null) b.setContentIntent(pi);
+            if (!isBill) {
+                // a payee the app is sure about: one tap saves it (see QuickSave); no match, no button
+                org.json.JSONObject rule = QuickSave.match(context, body);
+                if (rule != null) QuickSave.addAction(context, b, id, rule, id.hashCode());
+            }
             NotificationManagerCompat nm = NotificationManagerCompat.from(context);
             if (nm.areNotificationsEnabled()) nm.notify(id.hashCode(), b.build());
         } catch (SecurityException se) {

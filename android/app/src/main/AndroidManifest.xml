@@ -34,6 +34,24 @@
             </intent-filter>
         </receiver>
 
+        <!-- The "Save as <category>" button on a bank-message notification: only this app can send to it. -->
+        <receiver
+            android:name=".QuickSaveReceiver"
+            android:exported="false" />
+
+        <!-- Home-screen widget: Spent / Received / Pay a bill. -->
+        <receiver
+            android:name=".ArthWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/arth_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
