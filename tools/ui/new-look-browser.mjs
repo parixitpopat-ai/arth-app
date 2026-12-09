@@ -1,7 +1,7 @@
 // New look (colours + font) in the real app, LIGHT theme, SYNTHETIC data. A CHROMIUM check only. Writes screenshots to the folder given as argv[2].
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
 import { spawn } from "node:child_process";
-const OUT = process.argv[2] || ".", PORT = 4331, APP = `http://localhost:${PORT}/`;
+const OUT = process.argv[2] || (await import("node:os")).tmpdir(), PORT = 4331, APP = `http://localhost:${PORT}/`;   // screenshots go to a temp folder unless one is given, never into the project folder
 const server = spawn("node", ["node_modules/vite/bin/vite.js", "--port", String(PORT), "--strictPort"], { stdio: "ignore", detached: true });
 for (let i = 0; i < 60; i++) { try { if ((await fetch(APP)).ok) break; } catch {} await new Promise(r => setTimeout(r, 300)); }
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });

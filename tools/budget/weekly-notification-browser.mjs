@@ -8,8 +8,9 @@ for (let i = 0; i < 60; i++) { try { if ((await fetch(APP)).ok) break; } catch {
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Kolkata" });
+await ctx.clock.setFixedTime(new Date("2026-11-25T12:00:00+05:30"));   // today is pinned so the check does not rot as the calendar moves
 const ds = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const now = new Date(); const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)); const lastMon = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - 7);
+const now = new Date("2026-11-25T12:00:00+05:30"); const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)); const lastMon = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - 7);
 const x = (id, date, amount, cat, extra = {}) => ({ id, type: "expense", desc: cat, merchant: cat, amount, date: ds(date), accId: "bank1", catId: cat, catIds: [cat], ...extra });
 const seedTxns = [
   x("a", mon, 1000, "food"),
@@ -39,13 +40,13 @@ try {
   rec("N3 it says the headline and the numbers (down by 50%, ₹1,000, month ₹3,000)", sch && /down by 50%/.test(sch.title) && /₹1,000 this week/.test(sch.body) && /This month ₹3,000/.test(sch.body), sch && { title: sch.title, body: sch.body });
   const ist = (d) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", hourCycle: "h23", day: "2-digit" }).formatToParts(d).map(x => [x.type, x.value])); return { wd: p.weekday, h: Number(p.hour), day: Number(p.day) }; };
   const at = sch && new Date(sch.at);
-  rec("N4 it is set for a Sunday at 7 pm local, in the future", at && ist(at).wd === "Sun" && ist(at).h === 19 && at > new Date(), at && at.toString());
+  rec("N4 it is set for a Sunday at 7 pm local, in the future", at && ist(at).wd === "Sun" && ist(at).h === 19 && at > now, at && at.toString());
   rec("N5 it is inexact (no exact-alarm permission) and has Review/Later buttons wired", sch && sch.isExactNotification === false && sch.actionTypeId === "weekly-summary" && sch.extra?.route === "insights", sch && { exact: sch.isExactNotification, type: sch.actionTypeId });
   rec("N6 the choice is remembered on this phone", (await page.evaluate(() => localStorage.getItem("arth_weekly_notif"))) === "1", {});
   const before = (await page.evaluate(() => window.__ARTH_WEEKLY_TEST__.calls)).filter(c => c.op === "schedule").length;
   await page.evaluate(() => window.__ARTH_WEEKLY_TEST__.onAction("later")); await page.waitForTimeout(800);
   const afterCalls = (await page.evaluate(() => window.__ARTH_WEEKLY_TEST__.calls)).filter(c => c.op === "schedule");
-  const snooze = afterCalls[afterCalls.length - 1], tm = new Date(snooze.at), tomorrow = new Date(Date.now() + 86400000);
+  const snooze = afterCalls[afterCalls.length - 1], tm = new Date(snooze.at), tomorrow = new Date(now.getTime() + 86400000);
   rec("N7 Later schedules the same summary for tomorrow at 7 pm", afterCalls.length === before + 1 && ist(tm).day === ist(tomorrow).day && ist(tm).h === 19, snooze.at);
   await page.evaluate(() => window.__ARTH_WEEKLY_TEST__.onAction("review")); await page.waitForTimeout(800);
   const body = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "));

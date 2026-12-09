@@ -39,7 +39,7 @@ try {
   await page.locator("button[title='Attribute']").first().dispatchEvent("click"); await page.waitForTimeout(300);
   rec("W5b tagging only owes nothing, so no sentence", (await T("save-result").count()) === 0, {});
   rec("W5 Attribute says it is only tagged and nothing is owed", /Nothing is owed/.test(await T("row-summary").innerText()), await T("row-summary").innerText());
-  await page.screenshot({ path: "/tmp/claude-0/-home-claude-repo/271b6b7c-7f32-56d9-9a55-d75ca8158c50/scratchpad/add-people.png" });
+  await page.screenshot({ path: (await import("node:os")).tmpdir() + "/add-people.png" });
 } catch (e) { rec("RUN", false, String(e).slice(0, 400)); }
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
 await browser.close(); try { process.kill(-server.pid); } catch {}

@@ -8,7 +8,8 @@ for (let i = 0; i < 60; i++) { try { if ((await fetch(APP)).ok) break; } catch {
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, timezoneId: "Asia/Kolkata" });
-const d = new Date(); const prev = new Date(d.getFullYear(), d.getMonth() - 1, 20); const ds = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+await ctx.clock.setFixedTime(new Date("2026-11-25T12:00:00+05:30"));
+const d = new Date("2026-11-25T12:00:00+05:30"); /* pinned, with the browser's clock above */ const prev = new Date(d.getFullYear(), d.getMonth() - 1, 20); const ds = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 await ctx.addInitScript((txnDate) => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1"); const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   set("arth_accounts", [{ id: "bank1", name: "Test Savings", type: "bank", openingBalance: 500000, openingBalanceDate: "2025-01-01", last4: "9001" }, { id: "cc1", name: "Test Card", type: "cc", last4: "8004", creditLimit: 100000, statementDay: 5, dueDay: 25 }]);
   set("arth_people", [{ id: "me", name: "Me", isMe: true }]);

@@ -8,7 +8,8 @@ for (let i = 0; i < 60; i++) { try { if ((await fetch(APP)).ok) break; } catch {
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Kolkata" });
-const ym = (back) => { const d = new Date(); const t = new Date(d.getFullYear(), d.getMonth() - back, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`; };
+await ctx.clock.setFixedTime(new Date("2026-11-25T12:00:00+05:30"));   // pinned: the check names "December limit" and its months are relative to today
+const ym = (back) => { const d = new Date("2026-11-25T12:00:00+05:30"); const t = new Date(d.getFullYear(), d.getMonth() - back, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`; };
 const seedTxns = []; let n = 0;
 seedTxns.push({ id: "tme", type: "expense", desc: "Me spend", merchant: "Me spend", amount: 15000, date: ym(1) + "-12", accId: "bank1", catId: "groceries", catIds: ["groceries"], trackingMode: "tag", forPerson: "me", people: { me: { mode: "spent_on", amount: 15000 } } });
 const add = (back, cat, amt) => seedTxns.push({ id: "t" + (++n), type: "expense", desc: cat, merchant: cat, amount: amt, date: ym(back) + "-10", accId: "bank1", catId: cat, catIds: [cat] });
@@ -38,7 +39,7 @@ try {
   rec("B7 pay-back: limit 10,000 with a 5,000 commitment, 15,000 spent last month -> next month 5,000", /Me: .* limit ₹5,000 instead of ₹10,000/.test(trimText), trimText.slice(0, 260));
   await page.getByTestId("limit-suggestion").filter({ hasText: "December limit" }).first().getByRole("button", { name: "Apply" }).click(); await page.waitForTimeout(600);
   const meAfter = JSON.parse(await page.evaluate(() => localStorage.getItem("arth_people"))).find(x => x.id === "me");
-  const nextKey = (() => { const d = new Date(); const t = new Date(d.getFullYear(), d.getMonth() + 1, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`; })();
+  const nextKey = (() => { const d = new Date("2026-11-25T12:00:00+05:30"); const t = new Date(d.getFullYear(), d.getMonth() + 1, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`; })();
   rec("B8 Apply saves next month's limit for Me as 5,000 and leaves this month's alone", meAfter.spendBudgetOverrides?.[nextKey] === 5000 && meAfter.spendBudget === 10000, meAfter.spendBudgetOverrides);
   const cats0 = JSON.parse(await page.evaluate(() => localStorage.getItem("arth_cats")));
   await page.getByTestId("limit-suggestion").filter({ hasText: "Entertainment to Groceries" }).first().getByRole("button", { name: "Apply" }).click(); await page.waitForTimeout(700);
@@ -48,7 +49,7 @@ try {
   const tot0 = g0 + e0, tot1 = g1 + e1; rec("B6 the two limits still add up to the same total", Math.abs(tot0 - tot1) < 0.01, { tot0, tot1 });
   await page.goto(APP); await page.waitForTimeout(1000); await unlock(); await page.waitForTimeout(500);
   await page.getByText(/LEFT IN BUDGET/).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(800);
-  const settingsOpen = await page.getByText("←", { exact: true }).first().dispatchEvent("click").then(() => true).catch(() => false); await page.waitForTimeout(700);
+  await page.getByText("☰").first().click().catch(() => {}); await page.waitForTimeout(500); const settingsOpen = await page.getByRole("button", { name: /settings/i }).first().click().then(() => true).catch(() => false); await page.waitForTimeout(700);
   await page.getByText("Categories", { exact: true }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(700);
   const sc = await text();
   rec("S1 Settings → Categories has no budget field, no 'Over budget by', and points to Budget", settingsOpen && !/Over budget by/.test(sc) && !/Monthly budget/.test(sc) && /Category guides/.test(sc), sc.slice(0, 260));

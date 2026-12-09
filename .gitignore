@@ -36,3 +36,6 @@ trx-*-bundle*
 trx-*-bundle*.zip
 
 .env*
+
+# Screenshots made by browser checks belong in a temp folder, not here
+/*.png

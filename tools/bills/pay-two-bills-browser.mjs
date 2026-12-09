@@ -8,6 +8,7 @@ for (let i = 0; i < 60; i++) { try { if ((await fetch(APP)).ok) break; } catch {
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Kolkata" });
+await ctx.clock.setFixedTime(new Date("2026-11-25T12:00:00+05:30"));   // the payment is dated 13 Nov 2026 and the list shows this month by default: pin today
 await ctx.addInitScript(() => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1"); const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   set("arth_accounts", [{ id: "bank1", name: "Test Savings", type: "bank", openingBalance: 100000, openingBalanceDate: "2026-01-01", last4: "9001" }, { id: "cc1", name: "Test Card", type: "cc", last4: "8004", creditLimit: 200000 }]);
   set("arth_people", [{ id: "me", name: "Me", isMe: true }]);
@@ -44,11 +45,11 @@ try {
   rec("P7 the Bills screen shows September as partly paid: ₹7,039 of ₹7,039.46, still open and overdue", /7,039 of ₹7,039\.46/.test(body) && /\d+ days? overdue/.test(body), body.slice(body.indexOf("Sep") - 20, body.indexOf("Sep") + 160));
   // deleting the payment reopens BOTH bills and removes both contributions
   await page.goto(APP); await page.waitForTimeout(1000); await unlock(); await page.waitForTimeout(500);
-  await page.getByText(/^transactions$/i).last().dispatchEvent("click").catch(() => {});
+  await page.getByText(/^money$/i).last().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(700);
   await page.getByText("See all", { exact: false }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(800);
   await page.getByText("₹13,056", { exact: true }).first().click().catch(() => {}); await page.waitForTimeout(600);
-  const del = page.getByText("🗑 Delete"); 
-  if (await del.count()) { await del.click(); await page.waitForTimeout(400); await page.getByRole("button", { name: "Confirm" }).click(); await page.waitForTimeout(800); }
+  const del = page.getByText(/^🗑\uFE0F?\s*Delete$/); 
+  if (await del.count()) { await del.dispatchEvent("click"); await page.waitForTimeout(400); await page.getByRole("button", { name: "Delete", exact: true }).last().dispatchEvent("click"); await page.waitForTimeout(800); }
   const after = await ls("arth_bills"), conAfter = await ls("arth_contributions"), txAfter = await ls("arth_txns");
   rec("D1 deleting the ₹13,056 payment reopens BOTH bills (neither is left falsely paid) and removes both contributions", txAfter.length === 0 && after.every(b => b.status === "unpaid" && !b.paidByTxnId) && conAfter.length === 0, { txns: txAfter.length, bills: after.map(b => [b.id, b.status, b.paidByTxnId || null]), con: conAfter.length });
   rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
