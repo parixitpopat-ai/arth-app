@@ -310,6 +310,8 @@ import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
 import { categoryShares, NO_CATEGORY } from "./domain/shared/categoryShares";
 import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./domain/security/pinAttempts";
 import { makePinRecord, checkPin } from "./domain/security/pinHash";
+import { bestInsight, addMonths as addMonthsKey } from "../domain/insights/lumps";
+import { categoryRows } from "./domain/shared/categoryRows";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
@@ -11423,34 +11425,15 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     // AI Insight — exactly ONE card, never a list. Deterministic rules, not a model: compares this
     // month's category spend to last month's and picks the single largest swing. No insight shown
     // at all if nothing crosses the threshold, rather than manufacturing one to fill the slot.
+    // The insight judges a category against what is NORMAL for it (the middle of the last 6 months) and knows a one-off or half-yearly lump when it sees one
+    // (domain/insights/lumps.js), instead of comparing with last month alone, which called a half-yearly fee a 222% rise. Says nothing without enough history.
     const insightCandidate = (()=>{
       const now = new Date();
       const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
-      const prevD = new Date(now.getFullYear(),now.getMonth()-1,1);
-      const prevMonthKey = `${prevD.getFullYear()}-${String(prevD.getMonth()+1).padStart(2,"0")}`;
-      const sumByCat = (monthKey) => {
-        const map = {};
-        txns.filter(t=>t.type==="expense"&&(t.date||"").startsWith(monthKey)).forEach(t=>{
-          const amt = getMyExpenseAmount(t);
-          if(amt<=0) return;
-          const tCats = (t.catIds||[t.catId]).filter(Boolean);
-          Object.entries(categoryShares(t,amt,tCats)).forEach(([cid,v])=>{ map[cid]=(map[cid]||0)+v; });
-        });
-        return map;
-      };
-      const thisMap = sumByCat(thisMonthKey), prevMap = sumByCat(prevMonthKey);
-      let best = null;
-      Object.entries(thisMap).forEach(([cid,amt])=>{
-        const prevAmt = prevMap[cid]||0;
-        if(prevAmt<100) return;
-        const pctChange = Math.round(((amt-prevAmt)/prevAmt)*100);
-        if(Math.abs(pctChange)<15) return;
-        if(!best || Math.abs(pctChange)>Math.abs(best.pctChange)) best = { cid, pctChange, amt, prevAmt };
-      });
-      if(!best) return null;
-      const cat = cats.find(c=>c.id===best.cid);
-      if(!cat) return null;
-      return { text:`${cat.name} spending is ${Math.abs(best.pctChange)}% ${best.pctChange<0?"lower":"higher"} than last month.`, ok:best.pctChange<0 };
+      const since = `${addMonthsKey(thisMonthKey,-13)}-01`;     // 13 months back: a yearly lump needs last year's entry to be recognised
+      const rows = categoryRows(txns,{ myAmount:getMyExpenseAmount, idsOf:t=>(t.catIds||[t.catId]).filter(Boolean), since });
+      const best = bestInsight({ cats, monthKey:thisMonthKey, rows, money:n=>`${sym}${fmt(n)}` });
+      return best ? { text:best.text, ok:best.ok } : null;
     })();
     // Weekly summary (replaces the plain "x% lower than last month" line when there is anything to say this week).
     // Same numbers as the weekly phone notification: domain/insights/weeklySummary.js, "my spend" rule, Monday to today
