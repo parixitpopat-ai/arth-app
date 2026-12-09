@@ -309,6 +309,7 @@ import { computeLine, describeLine, reconcileLines, rateUnitsFor, defaultRateUni
 import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
 import { categoryShares, NO_CATEGORY } from "./domain/shared/categoryShares";
 import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./domain/security/pinAttempts";
+import { makePinRecord, checkPin } from "./domain/security/pinHash";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
@@ -759,11 +760,6 @@ const formatSyncTime = value => {
 };
 
 // ─── SECURITY ────────────────────────────────────────────────────────────────
-async function hashPin(pin) {
-  const data = new TextEncoder().encode(pin + "|arth_v1");
-  const buf = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,"0")).join("");
-}
 
 // ─── PIN SCREEN ───────────────────────────────────────────────────────────────
 function PinScreen({ onUnlock, isSetup, onCancel, subtitle, onFingerprint }) {
@@ -925,7 +921,7 @@ function ArthInner() {
   }
 
   if(!appPin) return <PinScreen isSetup subtitle="Create a PIN to keep your Arth account secure on this device." onUnlock={async pin=>{
-    const hash = await hashPin(pin);
+    const hash = await makePinRecord(pin);
     safeSetLocalStorage("arth_pin",hash);
     setAppPin(hash);
     setUnlocked(true);
@@ -941,22 +937,14 @@ function ArthInner() {
         </div>
       ) : (
         <PinScreen isSetup={false} onFingerprint={()=>{ setUnlocked(true); resetPin(); }} onUnlock={async pin=>{
-          if(appPin.length<=6){
-            if(String(pin)===String(appPin)){
-              const hash = await hashPin(pin);
-              safeSetLocalStorage("arth_pin",hash);
-              setAppPin(hash);
-              setUnlocked(true);
-              resetPin();
-            } else {
-              failPin();
-            }
+          // domain/security/pinHash.js: any stored form is accepted; a correct PIN in an older form is stored again as a salted record.
+          const { ok, upgrade } = await checkPin(pin, appPin);
+          if(ok){
+            if(upgrade){ safeSetLocalStorage("arth_pin",upgrade); setAppPin(upgrade); }
+            setUnlocked(true);
+            resetPin();
           } else {
-            const hash = await hashPin(pin);
-            if(hash===appPin){ setUnlocked(true); resetPin(); }
-            else {
-              failPin();
-            }
+            failPin();
           }
         }}/>
       )}
@@ -16395,7 +16383,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         isSetup
         onCancel={()=>setSettingsSection("security")}
         onUnlock={async pin=>{
-          const hash = await hashPin(pin);
+          const hash = await makePinRecord(pin);
           safeSetLocalStorage("arth_pin",hash);
           setAppPin(hash);
           setSettingsSection("security");
@@ -21636,7 +21624,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
 
       {showWealthPin&&hasAppPin&&(
           <div style={{ position:"fixed",inset:0,zIndex:500,background:"rgba(0,0,0,0.92)" }}>
-            <PinScreen isSetup={false} onUnlock={async pin=>{ const stored=localStorage.getItem("arth_pin")||""; const match=stored.length<=6?String(pin)===stored:(await hashPin(pin))===stored; if(match){ if(stored.length<=6){ const h=await hashPin(pin); safeSetLocalStorage("arth_pin",h); } wealthLeftAtRef.current=null; setWealthUnlocked(true); setShowWealthPin(false); setTab("wealth"); } }}/>
+            <PinScreen isSetup={false} onUnlock={async pin=>{ const stored=localStorage.getItem("arth_pin")||""; const { ok:match, upgrade }=await checkPin(pin,stored); if(match){ if(upgrade){ safeSetLocalStorage("arth_pin",upgrade); setAppPin(upgrade); } wealthLeftAtRef.current=null; setWealthUnlocked(true); setShowWealthPin(false); setTab("wealth"); } }}/>
           </div>
         )}
 
@@ -23358,8 +23346,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   if(k==="⌫"){ setMaskPinInput(p=>p.slice(0,-1)); return; }
                   const np=maskPinInput+String(k); setMaskPinInput(np);
                   if(np.length===4){
-                    const h=await hashPin(np);
-                    if(h===appPin||np===appPin){ onMaskReveal(); setMaskPinInput(""); }
+                    const { ok:maskOk }=await checkPin(np,appPin);
+                    if(maskOk){ onMaskReveal(); setMaskPinInput(""); }
                     else { setMaskPinInput(""); setMaskPinError(true); setTimeout(()=>setMaskPinError(false),800); }
                   }
                 }} style={{ width:68,height:68,borderRadius:34,background:k===""?"transparent":"rgba(255,255,255,0.1)",border:k===""?"none":"1px solid rgba(255,255,255,0.2)",color:"#fff",fontSize:k==="⌫"?16:20,fontWeight:700,cursor:k===""?"default":"pointer",fontFamily:"Inter,sans-serif" }}>{k}</button>
