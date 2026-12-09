@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { categoryShares } from "./categoryShares.js";
+import { categoryShares, NO_CATEGORY } from "./categoryShares.js";
 
 const bill = { id: "b", type: "expense", amount: 2400, catIds: ["g", "h", "b"], catId: "g", lineItems: [
   { label: "Milk", qty: 1, unitPrice: 60, amount: 60, catId: "g" }, { label: "Atta", qty: 1, unitPrice: 240, amount: 240, catId: "g" }, { label: "Oil", qty: 1, unitPrice: 1100, amount: 1100, catId: "g" },
@@ -21,9 +21,9 @@ test("CS4: only your part counts, in the same proportions", () => {
 test("CS5: one category, no lines: the whole of it", () => {
   assert.deepEqual(categoryShares({ id: "y", amount: 90, catId: "a" }, 90, ["a"]), { a: 90 });
 });
-test("CS6: lines with no category are left out of the shares, and nothing is invented for them", () => {
+test("CS6: lines with no category are reported as uncategorised, so the shares still add up to what was spent", () => {
   const s = categoryShares({ id: "z", amount: 100, catIds: ["a"], lineItems: [{ qty: 1, unitPrice: 60, amount: 60, catId: "a" }, { qty: 1, unitPrice: 40, amount: 40, catId: "" }] }, 100, ["a"]);
-  assert.deepEqual(s, { a: 60 });
+  assert.deepEqual(s, { a: 60, [NO_CATEGORY]: 40 });
 });
 test("CS7: no amount or no category gives nothing", () => {
   assert.deepEqual(categoryShares({ id: "q", amount: 0 }, 0, []), {});

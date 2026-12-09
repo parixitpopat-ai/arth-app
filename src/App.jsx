@@ -307,7 +307,7 @@ import CashFlowScreen, { CashFlowCard } from "./screens/CashFlowScreen";
 import ReportsScreen, { ReportsCard } from "./screens/ReportsScreen";
 import { computeLine, describeLine, reconcileLines, rateUnitsFor, defaultRateUnit } from "./domain/transactions/itemLineMath";
 import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
-import { categoryShares } from "./domain/shared/categoryShares";
+import { categoryShares, NO_CATEGORY } from "./domain/shared/categoryShares";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
@@ -2432,7 +2432,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
 
   // The category wheel also shows what has NO category, so that spending is never silently missing from it.
   const byCatShown = useMemo(()=>{
-    const uncategorised = expenses.filter(e=>getTxnCategoryIds(e).length===0).reduce((sum,e)=>sum+getMyExpenseAmount(e),0);
+    const uncategorised = expenses.reduce((sum,e)=>{ const ids=getTxnCategoryIds(e), mine=getMyExpenseAmount(e); return ids.length===0 ? sum+mine : sum+(categoryShares(e,mine,ids)[NO_CATEGORY]||0); },0);
     return uncategorised>0 ? [...byCat,{ name:"Uncategorised", value:uncategorised, color:"#9ca3af", id:"__none__", icon:"❓", budget:0 }] : byCat;
   },[byCat,expenses,getMyExpenseAmount]);
 
@@ -3326,7 +3326,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         const { applied, tagSettled } = applyTagPayment(t, pid, link.amount);
         if(!(applied>0)) return t;
         const cap=Number(t.groupCollectiveAmount||0);
-        return { ...t, tagSettled, ...(cap>0?{groupCollectiveSettledAmt:Math.min(cap,Number(t.groupCollectiveSettledAmt||0)+applied)}:{}) };
+        // Only a payment made to the GROUP counts against the group's own collective part; a person paying their tagged claim does not.
+        return { ...t, tagSettled, ...(link.kind==="group-txn"&&cap>0?{groupCollectiveSettledAmt:Math.min(cap,Number(t.groupCollectiveSettledAmt||0)+applied)}:{}) };
       }));
     }
   },[]);
@@ -9583,7 +9584,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           {isOnlyCategory && <div style={{ color:T.warn,fontSize:11,marginBottom:14 }}>Keep at least one category in the app.</div>}
           <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
             <button onClick={()=>setConfirmDeleteCat(null)} style={btnG}>Cancel</button>
-            <button onClick={()=>{ if(!isOnlyCategory) setCats(p=>p.filter(c=>c.id!==confirmDeleteCat)); setConfirmDeleteCat(null); }} style={{ ...btnP,background:T.danger,opacity:isOnlyCategory?0.55:1,cursor:isOnlyCategory?"not-allowed":"pointer" }} disabled={isOnlyCategory}>Delete</button>
+            <button onClick={()=>{ if(!isOnlyCategory){ setCats(p=>p.filter(c=>c.id!==confirmDeleteCat)); setItemCatalog(p=>p.filter(i=>String(i.catId)!==String(confirmDeleteCat))); } setConfirmDeleteCat(null); }} style={{ ...btnP,background:T.danger,opacity:isOnlyCategory?0.55:1,cursor:isOnlyCategory?"not-allowed":"pointer" }} disabled={isOnlyCategory}>Delete</button>
           </div>
         </div>
       </div>

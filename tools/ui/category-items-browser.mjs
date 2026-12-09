@@ -63,6 +63,14 @@ if (process.env.SHOT) await h.screenshot({ path: process.env.SHOT + "-home.png" 
 await p.reload(); await p.waitForTimeout(1500);
 c = await catalog(); const gb = c.find(i => i.name === "Garbage bags");
 rec("E11 it is saved and survives a reload, under Home Essentials > Bags & Bins as a pack (pkt)", gb && gb.catId === "homeess" && gb.subId === "bags" && gb.unit === "pkt", gb);
+// after the reload: unlock, back to Settings > Categories
+for (let i = 0; i < 2; i++) if (await p.getByRole("button", { name: "1", exact: true }).count()) { for (let k = 0; k < 4; k++) { await p.getByRole("button", { name: "1", exact: true }).click(); await p.waitForTimeout(100); } await p.waitForTimeout(500); }
+await p.getByText("☰").first().click(); await p.waitForTimeout(600);
+await p.getByRole("button", { name: /settings/i }).first().click(); await p.waitForTimeout(700);
+await p.getByText("Categories", { exact: true }).first().click(); await p.waitForTimeout(800);
+// deleting a category takes its items with it (they used to stay behind, unseen, and block the same names)
+await p.getByRole("button", { name: "Del", exact: true }).nth(1).click(); await p.getByRole("button", { name: "Delete", exact: true }).click(); await p.waitForTimeout(500);
+c = await catalog(); rec("E12 deleting Home Essentials removes its items too, and Groceries items stay", !c.some(i => i.catId === "homeess") && c.some(i => i.catId === "groceries"), c.map(i => i.catId + ":" + i.name));
 rec("Z1 no page errors", errs.length === 0, errs.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}
 const bad = results.filter(r => !r.pass).length; console.log(`\n${results.length - bad}/${results.length} passed`); process.exit(bad ? 1 : 0);

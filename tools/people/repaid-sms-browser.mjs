@@ -43,6 +43,10 @@ for (const shape of ["share", "tag"]) {
   rec(`${shape} R3 saved as a repayment from Xena, carrying the bank message key, not as income`, t && t.fromPersonId === "x" && t.importKey && !(await txnsOf(p)).some(x => x.type === "income"), t && [t.type, t.fromPersonId, !!t.importKey, t.appliedAmount]);
   const people = await owedOf(p);
   rec(`${shape} R4 Xena no longer owes you ₹220 in the People list`, !/Xena[^₹]*\+?₹220/.test(people), people.slice(0, 300));
+  await p.goto(APP); await p.waitForTimeout(1500);
+  for (let i = 0; i < 2; i++) if (await p.getByRole("button", { name: "1", exact: true }).count()) { for (let k = 0; k < 4; k++) { await p.getByRole("button", { name: "1", exact: true }).tap(); await p.waitForTimeout(100); } await p.waitForTimeout(500); }
+  await bell(p);
+  rec(`${shape} R6 after saving, the bank message is used up: it is not offered again, and no second ₹220 is saved`, (await p.getByTestId("sms-item").count()) === 0 && (await txnsOf(p)).filter(x => x.type === "settlement_in" || x.type === "income").length === 1, await p.getByTestId("sms-item").count());
   await ctx.close();
 }
 {

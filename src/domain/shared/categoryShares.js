@@ -3,6 +3,7 @@
 // these screens used to split an expense EVENLY across its categories, so a bill with groceries, cleaning and diapers showed the same figure in each.
 // Order of truth: the saved category amounts (catAllocations), else the item lines' own amounts, else an even split (the old behaviour, for entries that have nothing better).
 // `myAmount` is the part of the expense that is yours (after splits, refunds); the shares always add up to it.
+export const NO_CATEGORY = "__none__";
 const R = n => Math.round((Number(n) || 0) * 100) / 100;
 const pos = n => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n) : 0);
 
@@ -38,5 +39,8 @@ export function categoryShares(t, myAmount, ids) {
   const ratio = total > 0 ? mine / total : 1;
   const out = {};
   for (const [c, v] of Object.entries(w)) out[c] = R(v * ratio);
+  // What no category claims (lines left uncategorised) is reported under NO_CATEGORY, so a wheel can show it and its total still matches what was spent.
+  const rest = R(mine - Object.values(out).reduce((a, v) => a + v, 0));
+  if (rest >= 0.5) out[NO_CATEGORY] = rest;
   return out;
 }
