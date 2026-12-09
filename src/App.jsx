@@ -308,6 +308,7 @@ import ReportsScreen, { ReportsCard } from "./screens/ReportsScreen";
 import { computeLine, describeLine, reconcileLines, rateUnitsFor, defaultRateUnit } from "./domain/transactions/itemLineMath";
 import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
 import { categoryShares, NO_CATEGORY } from "./domain/shared/categoryShares";
+import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./domain/security/pinAttempts";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
@@ -844,8 +845,11 @@ function ArthInner() {
   const [showIdleWarning, setShowIdleWarning] = useState(false);
   const [idleCountdown, setIdleCountdown] = useState(120);
   // PIN lockout state — must be declared before any early returns (Rules of Hooks)
-  const [pinAttempts, setPinAttempts] = useState(0);
-  const [pinLockedUntil, setPinLockedUntil] = useState(()=>Number(sessionStorage.getItem("arth_pin_locked_until")||0));
+  // Wrong-PIN count and lockout are kept across restarts (domain/security/pinAttempts.js); they used to reset whenever the app was closed.
+  const [pinState, setPinState] = useState(()=>loadPinState(localStorage));
+  const pinLockedUntil = pinState.lockedUntil;
+  const failPin = ()=>{ const ns=recordPinFailure(pinState,Date.now()); setPinState(ns); savePinState(localStorage,ns); };
+  const resetPin = ()=>{ const ns=clearPinState(); setPinState(ns); savePinState(localStorage,ns); };
   const pinIsLocked = pinLockedUntil > Date.now();
   const pinLockMinsLeft = pinIsLocked ? Math.ceil((pinLockedUntil-Date.now())/60000) : 0;
   const lock = useCallback(()=>{ setUnlocked(false); setShowIdleWarning(false); setIdleCountdown(120); },[]);
@@ -936,26 +940,22 @@ function ArthInner() {
           <div style={{ color:"rgba(255,255,255,0.5)",fontSize:13 }}>Try again in {pinLockMinsLeft} minute{pinLockMinsLeft!==1?"s":""}</div>
         </div>
       ) : (
-        <PinScreen isSetup={false} onFingerprint={()=>{ setUnlocked(true); setPinAttempts(0); }} onUnlock={async pin=>{
+        <PinScreen isSetup={false} onFingerprint={()=>{ setUnlocked(true); resetPin(); }} onUnlock={async pin=>{
           if(appPin.length<=6){
             if(String(pin)===String(appPin)){
               const hash = await hashPin(pin);
               safeSetLocalStorage("arth_pin",hash);
               setAppPin(hash);
               setUnlocked(true);
-              setPinAttempts(0);
+              resetPin();
             } else {
-              const na = pinAttempts+1;
-              setPinAttempts(na);
-              if(na>=5){ const lu=Date.now()+30*60*1000; setPinLockedUntil(lu); sessionStorage.setItem("arth_pin_locked_until",String(lu)); setPinAttempts(0); }
+              failPin();
             }
           } else {
             const hash = await hashPin(pin);
-            if(hash===appPin){ setUnlocked(true); setPinAttempts(0); }
+            if(hash===appPin){ setUnlocked(true); resetPin(); }
             else {
-              const na = pinAttempts+1;
-              setPinAttempts(na);
-              if(na>=5){ const lu=Date.now()+30*60*1000; setPinLockedUntil(lu); sessionStorage.setItem("arth_pin_locked_until",String(lu)); setPinAttempts(0); }
+              failPin();
             }
           }
         }}/>
