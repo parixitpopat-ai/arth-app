@@ -314,6 +314,7 @@ import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./d
 import { makePinRecord, checkPin } from "./domain/security/pinHash";
 import { bestInsight, addMonths as addMonthsKey } from "../domain/insights/lumps";
 import { categoryRows } from "./domain/shared/categoryRows";
+import { moveCategory, countUsing } from "./domain/shared/categoryMove";
 import { gymMonth, gymSentence } from "../domain/insights/gymUsage";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
@@ -1698,6 +1699,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   const [confirmDeleteCat, setConfirmDeleteCat] = useState(null);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(null);
   const [confirmDeleteTxn, setConfirmDeleteTxn] = useState(null);
+  const [moveCatTo, setMoveCatTo] = useState("");   // delete-category dialog: where its expenses and bills go ("" = leave them uncategorised)
   const [billMatchSuggestion, setBillMatchSuggestion] = useState(null);
   const [refundMatchSuggestion, setRefundMatchSuggestion] = useState(null);
   const [reimbursementMatchSuggestion, setReimbursementMatchSuggestion] = useState(null);
@@ -9556,14 +9558,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   // ── CONFIRM DELETE CAT / ACCOUNT ──────────────────────────────────────────
   const ConfirmDelete = () => {
     const category = cats.find(c=>c.id===confirmDeleteCat) || getCat(confirmDeleteCat);
-    const linkedExpenseCount = txns.filter(txn=>txn.type==="expense" && (
-      String(txn.catId||"")===String(confirmDeleteCat||"") ||
-      (Array.isArray(txn.catIds) && txn.catIds.some(id=>String(id)===String(confirmDeleteCat||"")))
-    )).length;
-    const linkedBillCount = bills.filter(bill=>
-      String(bill.catId||"")===String(confirmDeleteCat||"") ||
-      (Array.isArray(bill.catIds) && bill.catIds.some(id=>String(id)===String(confirmDeleteCat||"")))
-    ).length;
+    const linkedExpenseCount = countUsing(txns.filter(txn=>txn.type==="expense"),confirmDeleteCat);
+    const linkedBillCount = countUsing(bills,confirmDeleteCat);
+    const otherCats = cats.filter(c=>c.id!==confirmDeleteCat);
     const isOnlyCategory = cats.length <= 1;
     return (
       <div style={{ position:"fixed",inset:0,background:"rgba(0,0,0,0.8)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:300,padding:20 }}>
@@ -9574,10 +9571,19 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               ? `Warning: this category is linked to ${linkedExpenseCount} expense${linkedExpenseCount===1?"":"s"}${linkedBillCount?` and ${linkedBillCount} bill${linkedBillCount===1?"":"s"}`:""}. Those records will lose the category label until you edit them.`
               : "This will remove the category from your setup."}
           </div>
+          {(linkedExpenseCount||linkedBillCount)>0&&otherCats.length>0&&(
+            <div style={{ marginBottom:14 }}>
+              <div style={{ color:T.sub,fontSize:11,fontWeight:700,marginBottom:4 }}>What should happen to them?</div>
+              <select data-testid="delete-cat-move" value={moveCatTo} onChange={e=>setMoveCatTo(e.target.value)} style={{ width:"100%",background:T.input,border:`1px solid ${T.border}`,color:T.text,borderRadius:10,padding:"10px 12px",fontSize:13,fontFamily:"Inter,sans-serif" }}>
+                <option value="">Leave them uncategorised</option>
+                {otherCats.map(c=><option key={c.id} value={c.id}>Move them to {c.icon} {c.name}</option>)}
+              </select>
+            </div>
+          )}
           {isOnlyCategory && <div style={{ color:T.warn,fontSize:11,marginBottom:14 }}>Keep at least one category in the app.</div>}
           <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
-            <button onClick={()=>setConfirmDeleteCat(null)} style={btnG}>Cancel</button>
-            <button onClick={()=>{ if(!isOnlyCategory){ setCats(p=>p.filter(c=>c.id!==confirmDeleteCat)); setItemCatalog(p=>p.filter(i=>String(i.catId)!==String(confirmDeleteCat))); } setConfirmDeleteCat(null); }} style={{ ...btnP,background:T.danger,opacity:isOnlyCategory?0.55:1,cursor:isOnlyCategory?"not-allowed":"pointer" }} disabled={isOnlyCategory}>Delete</button>
+            <button onClick={()=>{ setConfirmDeleteCat(null); setMoveCatTo(""); }} style={btnG}>Cancel</button>
+            <button data-testid="delete-cat-confirm" onClick={()=>{ if(!isOnlyCategory){ if(moveCatTo){ const mv=moveCategory({ txns, bills },confirmDeleteCat,moveCatTo); setTxns(mv.txns); setBills(mv.bills); setToast({ message:`Moved ${mv.movedTxns} expense${mv.movedTxns===1?"":"s"}${mv.movedBills?` and ${mv.movedBills} bill${mv.movedBills===1?"":"s"}`:""} to ${cats.find(c=>c.id===moveCatTo)?.name||"the new category"}` }); } setCats(p=>p.filter(c=>c.id!==confirmDeleteCat)); setItemCatalog(p=>p.filter(i=>String(i.catId)!==String(confirmDeleteCat))); } setConfirmDeleteCat(null); setMoveCatTo(""); }} style={{ ...btnP,background:T.danger,opacity:isOnlyCategory?0.55:1,cursor:isOnlyCategory?"not-allowed":"pointer" }} disabled={isOnlyCategory}>Delete</button>
           </div>
         </div>
       </div>
