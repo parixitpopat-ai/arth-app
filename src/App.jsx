@@ -226,6 +226,7 @@ import BiometricUnlock from "./components/BiometricUnlock";
 import { summariseLoans } from "./domain/loans/loanList";
 import { findPossibleDuplicates } from "./domain/futureMoney/duplicateFlags";
 import { applyValuations } from "./domain/investments/valuation";
+import { holdingReturn } from "./domain/investments/xirr";
 import { fetchLatestNav } from "./native/navClient";
 import { navFailureMessage } from "./domain/investments/mfNav";
 import HoldingValuePanel from "./components/HoldingValuePanel";
@@ -13757,6 +13758,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                                   {r.folio.valuation?.valued
                                     ? <div data-testid="folio-gain" style={{ color:r.folio.valuation.gain>=0?T.success:T.danger,fontSize:10,fontWeight:700 }}>{r.folio.valuation.gain>=0?"+":"−"}{sym}{fmt(Math.abs(r.folio.valuation.gain))}{r.folio.valuation.gainPct!==null?` (${r.folio.valuation.gain>=0?"+":""}${r.folio.valuation.gainPct}%)`:""}{r.folio.valuation.stale?" · old price":""}</div>
                                     : null}
+                                  {(()=>{ const ret=r.folio.valuation?.valued ? holdingReturn({ items:r.folio.items, valuation:r.folio.valuation, today:todayStr() }) : null;
+                                    return ret&&ret.rate!==null ? <div data-testid="folio-xirr" style={{ color:T.sub,fontSize:10,marginTop:1 }}>{(ret.rate*100).toFixed(1)}% a year · {ret.assumed?"estimate, assumes every instalment was paid":"estimate"}</div> : null; })()}
                                 </div>
                               </div>
                             </div>
