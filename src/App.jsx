@@ -239,6 +239,7 @@ import { readClipboardText, PASTE_BLOCKED_MESSAGE, PASTE_EMPTY_MESSAGE } from ".
 import { QUICK_FILTERS, matchesQuickFilter } from "./domain/transactions/quickFilters";
 import { getCardAlerts } from "./domain/cards/alerts";
 import { getPaybackTotalsByPerson, buildPaybackTxn } from "./domain/person/payback";
+import { suggestQuickSave, quickSaveRecord } from "./domain/sms/quickSave";
 import { smsDebitsForPayback, suggestPersonForSms, suggestPayerForSms, paybackFromSms } from "./domain/person/paybackSms";
 import { outstandingItems, buildOutstandingMessage } from "./domain/person/outstandingMessage";
 import { holdingRow, searchHoldings, groupHoldings, isAmountQuery, sameAmount } from "./domain/investments/holdingsList";
@@ -19416,6 +19417,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             const sugId=suggestPersonForSms(it,owedMap); const sugName=sugId?(people.find(x=>String(x.id)===String(sugId))?.name||""):"";
             const owesMeMap=Object.fromEntries(Object.entries(settlements).map(([id,st])=>[id,Number(st?.owesMe||0)]).filter(([,v])=>v>0));
             const payerId=suggestPayerForSms(it,owesMeMap,people); const payerName=payerId?(people.find(x=>String(x.id)===String(payerId))?.name||""):"";
+            // One tap when Arth is sure how this payee is filed (domain/sms/quickSave.js); otherwise only Accept, which opens the form.
+            const quick=suggestQuickSave(it,txns,draft.prefill.who); const quickCat=quick?cats.find(c=>c.id===quick.catId):null;
+            const saveQuick=()=>{ createTransactionThroughBoundary(quickSaveRecord(it,draft.prefill.who,quick,{ genId, today:todayStr() })); smsInbox.done(it.id); setToast({ message:`${sym}${fmt(Math.abs(it.amountPaise)/100)} saved to ${quickCat.name}` }); };
             const openRepayment=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType("settlement_in"); setAddPrefill({ ...draft.prefill, settlementKind:"repayment", settlePersonId:payerId }); setShowAdd(true); onClose(); };
             const openForm=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType(draft.type); setAddPrefill(draft.prefill); setShowAdd(true); onClose(); };
             return (
@@ -19431,6 +19435,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 {sugName&&<div data-testid="sms-settle-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Paying back {sugName}? You owe {sugName} {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
                 {payerName&&<div data-testid="sms-payer-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Is {payerName} paying you back? {payerName} owes you {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
                 <div style={{ display:"flex",gap:6,marginTop:8,flexWrap:"wrap" }}>
+                  {quick&&quickCat&&<button data-testid="sms-quicksave" onClick={saveQuick} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Save as {quickCat.icon} {quickCat.name}</button>}
                   {payerName&&<button data-testid="sms-repaid" onClick={openRepayment} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>{payerName} paid me back</button>}
                   {hit&&<button data-testid="sms-link" onClick={()=>{
                     // An entry takes one bank-message link. If this one already has its link, Link adds nothing; the person has still said "this message is that entry",
