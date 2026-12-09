@@ -312,6 +312,7 @@ import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./d
 import { makePinRecord, checkPin } from "./domain/security/pinHash";
 import { bestInsight, addMonths as addMonthsKey } from "../domain/insights/lumps";
 import { categoryRows } from "./domain/shared/categoryRows";
+import { gymMonth, gymSentence } from "../domain/insights/gymUsage";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
@@ -22635,6 +22636,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                           );
                         })()}
                       </div>
+                      {/* Is it worth it: this month's cost per visit, and whether visits are slipping (domain/insights/gymUsage.js). Silent without check-ins. */}
+                      {ba.type==="Gym / Fitness"&&(()=>{
+                        const g = gymMonth({ checkIns:gymCheckIns, billerAccountId:ba.id, monthKey:todayStr().slice(0,7), monthlyCost:avgMonthlyCost });
+                        const line = gymSentence(g,sym,fmt);
+                        return line ? <div data-testid="gym-usage-line" style={{ background:g.slipping?T.warn+"16":T.input,border:`1px solid ${g.slipping?T.warn+"44":T.border}`,borderRadius:12,padding:"10px 12px",marginTop:10,color:T.text,fontSize:12,lineHeight:1.5 }}>{line}</div> : null;
+                      })()}
 
                       {hero&&(()=>{
                         const rec = getMembershipMonthlyRecognition(hero.m);
