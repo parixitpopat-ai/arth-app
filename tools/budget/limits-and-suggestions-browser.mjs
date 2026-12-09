@@ -26,7 +26,7 @@ const text = () => page.evaluate(() => document.body.innerText.replace(/\s+/g, "
 const unlock = async () => { for (let i = 0; i < 3; i++) { if (await page.getByRole("button", { name: "1", exact: true }).count()) { for (let k = 0; k < 4; k++) { await page.getByRole("button", { name: "1", exact: true }).click(); await page.waitForTimeout(100); } await page.waitForTimeout(700); } } };
 try {
   await page.goto(APP); await page.waitForTimeout(1300); await unlock(); await page.waitForTimeout(500);
-  await page.getByText("Budget", { exact: true }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(900);
+  await page.getByText(/LEFT IN BUDGET/).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(900);
   const b = await text();
   rec("B1 nothing says 'Exceeds Discretionary Pool' / 'reduce this to save' any more", !/Exceeds Discretionary Pool/.test(b) && !/reduce this to save/.test(b), {});
   rec("B2 'Unallocated' is now 'Free to spend'", /Free to spend/.test(b) && !/Unallocated/.test(b), {});
@@ -47,7 +47,7 @@ try {
   rec("B5 applying the move changes the two limits by the same amount (total unchanged)", g1 > g0 && e1 < e0 && Math.abs((g1 - g0) - (e0 - e1)) < 0.01, { g0, g1, e0, e1 });
   const tot0 = g0 + e0, tot1 = g1 + e1; rec("B6 the two limits still add up to the same total", Math.abs(tot0 - tot1) < 0.01, { tot0, tot1 });
   await page.goto(APP); await page.waitForTimeout(1000); await unlock(); await page.waitForTimeout(500);
-  await page.getByText("Budget", { exact: true }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(800);
+  await page.getByText(/LEFT IN BUDGET/).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(800);
   const settingsOpen = await page.getByText("←", { exact: true }).first().dispatchEvent("click").then(() => true).catch(() => false); await page.waitForTimeout(700);
   await page.getByText("Categories", { exact: true }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(700);
   const sc = await text();

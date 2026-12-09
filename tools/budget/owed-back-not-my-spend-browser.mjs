@@ -25,7 +25,7 @@ try {
   await page.goto(APP); await page.waitForTimeout(1300); await unlock(); await page.waitForTimeout(500);
   const home = await text();
   rec("B0 Home: nothing over budget for the month (the full amount is owed back)", !/over budget/i.test(home), home.slice(0, 200));
-  await page.getByText("Budget", { exact: true }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(900);
+  await page.getByText(/LEFT IN BUDGET/).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(900);
   const b = await text();
   rec("B1 Budget page does not report the owed-back 13,056 as your overspend", !/13,056/.test(b) || !/(over budget|overspent|over pace)/i.test(b), b.slice(0, 400));
   await page.getByText("Year view", { exact: true }).first().dispatchEvent("click").catch(() => {}); await page.waitForTimeout(900);

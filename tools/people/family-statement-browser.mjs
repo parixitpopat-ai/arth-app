@@ -46,13 +46,14 @@ try {
   rec("F1b nothing is tagged to the group here, so the group owes ₹0 and the old 'Request from group' button is not shown, while the family Statement button still is", !/Request .* from group/.test(await text()) && (await T("group-statement").count()) === 1, {});
   await T("group-statement").scrollIntoViewIfNeeded().catch(() => {}); await T("group-statement").dispatchEvent("click"); await page.waitForTimeout(700);
   rec("F2 the family sheet opens", (await T("family-statement-sheet").count()) === 1, {});
+  await T("fam-mode-simple").dispatchEvent("click"); await page.waitForTimeout(300);   // the sheet now opens on Group expenses; this check is about the simple member view
   await T("fam-from").fill("2026-07-01"); await T("fam-to").fill("2026-08-31"); await page.waitForTimeout(500);
   const fl = await T("famsel-line").allInnerTexts();
   rec("FL1 the default view is a tick-list naming each member; only what is still due is ticked", fl.length >= 5 && (await T("famsel-check").evaluateAll(els => els.filter(e => e.checked).length)) === 5, fl.length);
   const fm = await T("fam-message").innerText();
-  rec("FL2 the message is 'Member: Item - amount' lines, a total (₹4,500) and the UPI line", fm === ["Ravi: Plumber - 800", "Ravi: Transferred from Guru - 150", "Ravi: July Electricity Bill - 2000", "Ravi: July Water Bill - 350", "Ravi: August Maintenance: lift service - 1200", "", "Total = 4500", "Pay to: sample@upi"].join("\n"), fm);
+  rec("FL2 the message is 'Member: Item - amount' lines, a total (₹4,500) and the UPI line", fm === ["Ravi: Plumber - ₹800", "Ravi: Transferred from Guru - ₹150", "Ravi: July Electricity Bill - ₹2,000", "Ravi: July Water Bill - ₹350", "Ravi: August Maintenance: lift service - ₹1,200", "", "Total = ₹4,500", "Pay to: sample@upi"].join("\n"), fm);
   await T("famsel-check").first().uncheck(); await page.waitForTimeout(300);
-  rec("FL3 unticking a line changes the total", /Total = 3700/.test(await T("fam-message").innerText()), {});
+  rec("FL3 unticking a line changes the total", /Total = ₹3,700/.test(await T("fam-message").innerText()), {});
   await T("fam-mode-full").click(); await page.waitForTimeout(400);
   const b = await text();
   rec("F3 family totals: charges ₹6,500 (a move inside the family is netted out), paid by the family ₹2,000, balance due ₹4,500", /Charges ₹6,500(\.00)?/.test(b) && /Paid by the family −₹2,000(\.00)?/.test(b) && /Balance due\s*₹4,500(\.00)?/.test(await T("fam-balance").innerText()) , (await T("fam-summary").innerText()).slice(0, 300));

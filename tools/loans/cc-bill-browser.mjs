@@ -11,6 +11,7 @@ const errors = [];
 const STATEMENT = { id: "st1", name: "Test Card statement", amount: 5000, dueDate: "2026-11-20", billDate: "2026-11-02", periodFrom: "2026-10-15", periodTo: "2026-11-15", status: "unpaid", isCcStatement: true, accId: "cc1", catId: "financial", catIds: ["financial"], subId: "fi6" };
 async function newPage(seed) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Kolkata" });
+  await ctx.clock.setFixedTime(new Date("2026-11-25T12:00:00+05:30"));   // the data below is dated November 2026: pin "today" so the check does not rot as the calendar moves
   await ctx.addInitScript(seed => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1");
     for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, JSON.stringify(v));
     localStorage.setItem("arth_master_user_setup_complete", "true"); }, seed);

@@ -10098,7 +10098,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   };
   const [cardOrder, setCardOrder] = useState(()=>backfillCardOrder(JSON.parse(localStorage.getItem("arth_card_order")||"null")));
   const [editingCards, setEditingCards] = useState(false);
-  const [hiddenCards, setHiddenCards] = useState(()=>new Set(JSON.parse(localStorage.getItem("arth_hidden_cards")||"[]")));
+  const [hiddenCards, setHiddenCards] = useState(()=>{ try { const v = JSON.parse(localStorage.getItem("arth_hidden_cards")||"[]"); return new Set(Array.isArray(v)?v:[]); } catch { return new Set(); } });   // a damaged value must not stop the app starting
   useEffect(()=>safeSetLocalStorage("arth_hidden_cards", JSON.stringify([...hiddenCards])), [hiddenCards]);
   const [syncEmail, setSyncEmail] = useState("");
   const [syncPassword, setSyncPassword] = useState("");
