@@ -10084,7 +10084,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   // [Upcoming, Budget Health] paired -> AI Insight -> Recent Activity -> Quick
   // Actions. Adjacent pairs render as a 2-column grid — see PAIR_RULES below.
   // Enforced for every user, not just fresh installs.
-  const DEFAULT_CARD_ORDER = ["safeToSpend","needsYou","betweenPeople","moneyRequired","healthScore","bills","budgetHealth","aiInsight","recent","quickActions"];
+  const DEFAULT_CARD_ORDER = ["safeToSpend","needsYou","betweenPeople","moneyRequired","healthScore","bills","budgetHealth","aiInsight","comingUp","recent","quickActions"];
   // Previously only contained the OLD DEFAULT_CARD_ORDER's five keys, which never
   // included healthScore or aiInsight — meaning any saved cardOrder silently
   // stripped both cards out via the filter step below, for every user, not just
@@ -11492,6 +11492,21 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         </div>
       ) : null;
     if(weeklyCard||insightCard) CARDS.aiInsight = <div key="aiInsight">{weeklyCard}{insightCard}</div>;
+
+    // Bills of ₹5,000 or more due in the next 90 days, so a big month is no surprise (domain/insights/standing.js). Nothing to show means no card; Arrange can hide it.
+    const upcomingLumps = comingUp(bills, todayStr());
+    if(upcomingLumps.length) CARDS.comingUp = (
+      <div key="comingUp" data-testid="home-coming-up" style={{ ...card }}>
+        <div style={{ color:T.sub,fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,marginBottom:6 }}>Coming up in the next 90 days</div>
+        {upcomingLumps.slice(0,3).map(b=>(
+          <div key={b.id} style={{ display:"flex",justifyContent:"space-between",gap:8,padding:"5px 0",color:T.text,fontSize:13,fontVariantNumeric:"tabular-nums" }}>
+            <span style={{ minWidth:0 }}>{b.name} · {formatShortDate(b.dueDate)||b.dueDate}</span><b>{sym}{fmt(b.amount)}</b>
+          </div>
+        ))}
+        {upcomingLumps.length>3&&<div style={{ color:T.sub,fontSize:11,marginTop:4 }}>and {upcomingLumps.length-3} more · see Insights</div>}
+        <div style={{ color:T.sub,fontSize:10,marginTop:4 }}>Unpaid bills of {sym}5,000 or more.</div>
+      </div>
+    );
 
     return (
       <div style={{ padding:"14px 16px 0" }}>
