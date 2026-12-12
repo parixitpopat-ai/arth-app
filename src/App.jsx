@@ -315,6 +315,7 @@ import { tagClaimsRemaining, applyTagPayment } from "./domain/shared/tagClaim";
 import { categoryShares, NO_CATEGORY } from "./domain/shared/categoryShares";
 import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./domain/security/pinAttempts";
 import { makePinRecord, checkPin } from "./domain/security/pinHash";
+import { loadPinLength, savePinLength, pinLengthOf, pinComplete } from "./domain/security/pinLength";
 import { bestInsight, addMonths as addMonthsKey } from "../domain/insights/lumps";
 import { categoryRows as expenseCategoryRows } from "./domain/shared/categoryRows";
 import { moveCategory, countUsing } from "./domain/shared/categoryMove";
@@ -773,7 +774,8 @@ const formatSyncTime = value => {
 // ─── SECURITY ────────────────────────────────────────────────────────────────
 
 // ─── PIN SCREEN ───────────────────────────────────────────────────────────────
-function PinScreen({ onUnlock, isSetup, onCancel, subtitle, onFingerprint }) {
+function PinScreen({ onUnlock, isSetup, onCancel, subtitle, onFingerprint, length }) {
+  const LEN = length ? pinLengthOf(length) : loadPinLength(localStorage);   // 4 digits, or 6 when the person chose it (domain/security/pinLength.js)
   const [pin, setPin] = useState("");
   const [confirm, setConfirm] = useState("");
   const [step, setStep] = useState("enter");
@@ -782,9 +784,9 @@ function PinScreen({ onUnlock, isSetup, onCancel, subtitle, onFingerprint }) {
     setError("");
     if(k==="del"){ step==="confirm"?setConfirm(p=>p.slice(0,-1)):setPin(p=>p.slice(0,-1)); return; }
     if(isSetup){
-      if(step==="enter"){ const np=pin+k; setPin(np); if(np.length===4) setStep("confirm"); }
-      else { const nc=confirm+k; setConfirm(nc); if(nc.length===4){ if(nc===pin) onUnlock(pin); else { setError("PINs don't match. Try again."); setPin(""); setConfirm(""); setStep("enter"); } } }
-    } else { const np=pin+k; setPin(np); if(np.length===4){ onUnlock(np); setPin(""); } }
+      if(step==="enter"){ const np=pin+k; setPin(np); if(pinComplete(np,LEN)) setStep("confirm"); }
+      else { const nc=confirm+k; setConfirm(nc); if(pinComplete(nc,LEN)){ if(nc===pin) onUnlock(pin); else { setError("PINs don't match. Try again."); setPin(""); setConfirm(""); setStep("enter"); } } }
+    } else { const np=pin+k; setPin(np); if(pinComplete(np,LEN)){ onUnlock(np); setPin(""); } }
   };
   // B16: Physical keyboard support
   React.useEffect(() => {
@@ -804,9 +806,9 @@ function PinScreen({ onUnlock, isSetup, onCancel, subtitle, onFingerprint }) {
       <input ref={hiddenInputRef} type="tel" inputMode="numeric" pattern="[0-9]*" style={{position:"absolute",opacity:0,width:1,height:1,pointerEvents:"none"}} onChange={e=>{ const v=e.target.value.replace(/\D/g,""); if(v) { handleKey(v[v.length-1]); e.target.value=""; } }} onKeyDown={e=>{ if(e.key==="Backspace") handleKey("del"); }}/>
       <div style={{fontSize:52,marginBottom:12,color:DARK.accent,fontWeight:900,fontFamily:"Inter,sans-serif"}}>₹</div>
       <div style={{color:DARK.accent,fontSize:30,fontWeight:900,marginBottom:6}}>Arth</div>
-      <div style={{color:DARK.sub,fontSize:13,marginBottom:40,textAlign:"center"}}>{subtitle || (isSetup?step==="enter"?"Set your 4-digit PIN":"Confirm your PIN":"Enter your PIN")}</div>
+      <div style={{color:DARK.sub,fontSize:13,marginBottom:40,textAlign:"center"}}>{subtitle || (isSetup?step==="enter"?`Set your ${LEN}-digit PIN`:"Confirm your PIN":"Enter your PIN")}</div>
       <div style={{display:"flex",gap:18,marginBottom:14}}>
-        {[0,1,2,3].map(i=><div key={i} style={{width:18,height:18,borderRadius:"50%",background:cur.length>i?DARK.accent:"transparent",border:"2px solid",borderColor:cur.length>i?DARK.accent:DARK.border,transition:"all 0.15s"}}/>)}
+        {Array.from({length:LEN},(_,i)=>i).map(i=><div key={i} style={{width:18,height:18,borderRadius:"50%",background:cur.length>i?DARK.accent:"transparent",border:"2px solid",borderColor:cur.length>i?DARK.accent:DARK.border,transition:"all 0.15s"}}/>)}
       </div>
       {error&&<div style={{color:DARK.danger,fontSize:12,marginBottom:14,textAlign:"center"}}>{error}</div>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14,width:252,marginTop:12}}>
@@ -1788,6 +1790,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   const [txnReimbursableOnly, setTxnReimbursableOnly] = useState("");   // work-expense filter: "" off | "all" | "waiting" | "reimbursed"
   const [txnGroupFilter, setTxnGroupFilter] = useState("all");
   const [selectedInvestmentTypeView, setSelectedInvestmentTypeView] = useState("all");
+  const [pendingPinLength, setPendingPinLength] = useState(null);   // Settings > Security: the PIN length being switched to (4 or 6), applied only when the new PIN has been entered twice
   const [returnNote, setReturnNote] = useState(null);   // "How this is worked out" for a holding or the whole portfolio
   const [investSearch, setInvestSearch] = useState("");   // the Investments screen's search box: fund name, folio / account no., or an amount
   const [editingLiability, setEditingLiability] = useState(null);
@@ -16372,9 +16375,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         )}
         <div style={{ ...card,marginBottom:12 }}>
           <div style={{ color:T.text,fontSize:14,fontWeight:800,marginBottom:8 }}>App PIN</div>
-          <div style={{ color:T.sub,fontSize:11,marginBottom:12 }}>Your app is protected by a 4-digit PIN. Change it here or lock Arth immediately.</div>
+          <div style={{ color:T.sub,fontSize:11,marginBottom:12 }}>Your app is protected by a {loadPinLength(localStorage)}-digit PIN. Change it here, switch between 4 and 6 digits, or lock Arth immediately.</div>
           <div style={{ display:"flex",gap:8,flexWrap:"wrap" }}>
-            <button onClick={()=>setSettingsSection("security_pin_change")} style={{ ...btnP,width:"auto",padding:"8px 14px" }}>Change PIN</button>
+            <button onClick={()=>{ setPendingPinLength(null); setSettingsSection("security_pin_change"); }} style={{ ...btnP,width:"auto",padding:"8px 14px" }}>Change PIN</button>
+            <button data-testid="pin-length-switch" onClick={()=>{ setPendingPinLength(loadPinLength(localStorage)===6?4:6); setSettingsSection("security_pin_change"); }} style={{ background:T.input,border:`1px solid ${T.border}`,color:T.text,borderRadius:10,padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800,fontFamily:"Inter,sans-serif" }}>{loadPinLength(localStorage)===6?"Use a 4-digit PIN":"Use a 6-digit PIN"}</button>
             <button onClick={lockAppNow} style={{ background:T.danger+"18",border:`1px solid ${T.danger}33`,color:T.danger,borderRadius:10,padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800,fontFamily:"Inter,sans-serif" }}>Lock now</button>
           </div>
         </div>
@@ -16398,10 +16402,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     if(settingsSection==="security_pin_change") return (
       <PinScreen
         isSetup
-        onCancel={()=>setSettingsSection("security")}
+        length={pendingPinLength||undefined}
+        onCancel={()=>{ setPendingPinLength(null); setSettingsSection("security"); }}
         onUnlock={async pin=>{
           const hash = await makePinRecord(pin);
           safeSetLocalStorage("arth_pin",hash);
+          if(pendingPinLength){ savePinLength(localStorage,pendingPinLength); setPendingPinLength(null); }   // the length changes only together with the new PIN
           setAppPin(hash);
           setSettingsSection("security");
         }}
@@ -23363,7 +23369,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             <div style={{ color:DARK.warn,fontSize:20,fontWeight:900,marginBottom:6 }}>👁️ Reveal Amounts</div>
             <div style={{ color:"rgba(255,255,255,0.5)",fontSize:12,marginBottom:28 }}>Enter PIN to view for 60 seconds</div>
             <div style={{ display:"flex",gap:12,marginBottom:24 }}>
-              {[0,1,2,3].map(i=>(<div key={i} style={{ width:14,height:14,borderRadius:"50%",background:maskPinInput.length>i?DARK.warn:"transparent",border:`2px solid ${DARK.warn}` }}/>))}
+              {Array.from({length:loadPinLength(localStorage)},(_,i)=>i).map(i=>(<div key={i} style={{ width:14,height:14,borderRadius:"50%",background:maskPinInput.length>i?DARK.warn:"transparent",border:`2px solid ${DARK.warn}` }}/>))}
             </div>
             {maskPinError&&<div style={{ color:"#ef4444",fontSize:12,marginBottom:12,fontWeight:700 }}>Wrong PIN</div>}
             <div style={{ display:"grid",gridTemplateColumns:"repeat(3,68px)",gap:10,marginBottom:20 }}>
@@ -23372,7 +23378,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   if(k==="") return;
                   if(k==="⌫"){ setMaskPinInput(p=>p.slice(0,-1)); return; }
                   const np=maskPinInput+String(k); setMaskPinInput(np);
-                  if(np.length===4){
+                  if(pinComplete(np,loadPinLength(localStorage))){
                     const { ok:maskOk }=await checkPin(np,appPin);
                     if(maskOk){ onMaskReveal(); setMaskPinInput(""); }
                     else { setMaskPinInput(""); setMaskPinError(true); setTimeout(()=>setMaskPinError(false),800); }
