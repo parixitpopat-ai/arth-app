@@ -22699,9 +22699,11 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       </div>
                       {/* Is it worth it: this month's cost per visit, and whether visits are slipping (domain/insights/gymUsage.js). Silent without check-ins. */}
                       {ba.type==="Gym / Fitness"&&(()=>{
+                        try {
                         const g = gymMonth({ checkIns:gymCheckIns, billerAccountId:ba.id, monthKey:todayStr().slice(0,7), monthlyCost:avgMonthlyCost });
                         const line = gymSentence(g,sym,fmt);
                         return line ? <div data-testid="gym-usage-line" style={{ background:g.slipping?T.warn+"16":T.input,border:`1px solid ${g.slipping?T.warn+"44":T.border}`,borderRadius:12,padding:"10px 12px",marginTop:10,color:T.text,fontSize:12,lineHeight:1.5 }}>{line}</div> : null;
+                        } catch { return null; }   // this line is extra: a problem in it must never break the membership screen
                       })()}
 
                       {hero&&(()=>{
