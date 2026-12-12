@@ -24,7 +24,7 @@ const fillForm = async ({ vendor, amount, sub, vehicle = true }) => {
   await page.getByPlaceholder("Vendor / Person / Place *").fill(vendor);
   await page.getByPlaceholder(/e\.g\. ₹5,500/).fill(String(amount));
   await page.waitForTimeout(300);
-  if (!(await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").includes("+ 🚗 Transport ▾")))) { await page.getByText(/None ▾|None/).first().click(); await page.waitForTimeout(300); await page.getByText("🚗 Transport").first().dispatchEvent("click"); await page.getByRole("button", { name: "Done" }).click(); await page.waitForTimeout(400); }
+  if (!(await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").includes("+ 🚗 Transport ▾")))) { await page.getByText(/None ▾|None/).first().click(); await page.waitForTimeout(300); await page.getByText("🚗 Transport").first().dispatchEvent("click"); if (await page.getByRole("button", { name: "Done" }).count()) await page.getByRole("button", { name: "Done" }).first().click(); await page.waitForTimeout(400); }
   if (vehicle) { await page.getByText(/Test Scooter/).first().click(); await page.waitForTimeout(300); }
   if (sub === "Fuel") {                                   // the app may already have chosen a sub-category from history (clicking it again would clear it)
     if (!(await T("fuel-odometer-block").count())) { await page.getByText("Fuel", { exact: true }).first().click(); await page.waitForTimeout(300); }
