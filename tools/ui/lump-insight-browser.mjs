@@ -9,7 +9,8 @@ const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pa
 const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 const e = (id, date, amount, desc) => ({ id, type: "expense", date, amount, desc, merchant: desc, accId: "b1", catId: "education", catIds: ["education"] });
 const txns = [e("a", "2026-06-02", 33000, "School fee"), e("b", "2026-06-10", 15000, "Tuition"), e("c", "2026-07-10", 15000, "Tuition"), e("d", "2026-08-10", 15000, "Tuition"), e("f", "2026-09-10", 15000, "Tuition"), e("g", "2026-10-10", 15000, "Tuition"), e("h", "2026-11-10", 15000, "Tuition"),
-  e("i", "2026-12-01", 33000, "School fee"), e("j", "2026-12-03", 15300, "Tuition")];
+  e("i", "2026-12-01", 33000, "School fee"), e("j", "2026-12-03", 15300, "Tuition"),
+  { id: "w1", type: "expense", date: "2026-12-16", amount: 200, desc: "Vegetables", merchant: "Vegetables", accId: "b1", catId: "groceries", catIds: ["groceries"] }];   // spending THIS week: the weekly card shows too
 const ctx = await b.newContext({ viewport: { width: 390, height: 1400 } });
 await ctx.clock.setFixedTime(new Date("2026-12-18T10:00:00+05:30"));
 await ctx.addInitScript(t => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1"); const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -28,6 +29,8 @@ console.log("   card:", shown);
 rec("L0 the insight card is on screen, readable", (await card.count()) > 0 && await card.isVisible(), shown.slice(0, 160));
 rec("L1 Home names the school fee as a half-yearly lump and says what the rest of the month was", /includes School fee/.test(t) && /half-yearly/.test(t) && /Without it you spent/.test(t), insight.slice(0, 200));
 rec("L2 it does not call it a rise ('higher than last month')", !/Education spending is \d+% higher/.test(t) && !/222%/.test(t), {});
+const wk = p.getByTestId("weekly-summary");
+rec("L3 with spending this week, the weekly card AND the insight are both on screen", (await wk.count()) === 1 && await wk.isVisible() && await card.isVisible(), { weekly: await wk.count(), insight: await card.count() });
 rec("Z1 no page errors", errs.length === 0, errs.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}
 const bad = results.filter(r => !r.pass).length; console.log(`\n${results.length - bad}/${results.length} passed`); process.exit(bad ? 1 : 0);

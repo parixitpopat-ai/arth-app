@@ -314,9 +314,11 @@ import { categoryShares, NO_CATEGORY } from "./domain/shared/categoryShares";
 import { loadPinState, savePinState, recordPinFailure, clearPinState } from "./domain/security/pinAttempts";
 import { makePinRecord, checkPin } from "./domain/security/pinHash";
 import { bestInsight, addMonths as addMonthsKey } from "../domain/insights/lumps";
-import { categoryRows } from "./domain/shared/categoryRows";
+import { categoryRows as expenseCategoryRows } from "./domain/shared/categoryRows";
 import { moveCategory, countUsing } from "./domain/shared/categoryMove";
 import { gymMonth, gymSentence } from "../domain/insights/gymUsage";
+import { allStandings, drivers as driversOf, comingUp } from "../domain/insights/standing";
+import CategoryStanding from "./components/CategoryStanding";
 import CategoryItemsEditor from "./components/CategoryItemsEditor";
 import { shareCharges, chargeBreakdown, chargeTypeLabel, CHARGE_TYPES, isCharge } from "./domain/transactions/chargeShare";
 import {
@@ -11444,7 +11446,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
       const now = new Date();
       const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
       const since = `${addMonthsKey(thisMonthKey,-13)}-01`;     // 13 months back: a yearly lump needs last year's entry to be recognised
-      const rows = categoryRows(txns,{ myAmount:getMyExpenseAmount, idsOf:t=>(t.catIds||[t.catId]).filter(Boolean), since });
+      const rows = expenseCategoryRows(txns,{ myAmount:getMyExpenseAmount, idsOf:t=>(t.catIds||[t.catId]).filter(Boolean), since });
       const best = bestInsight({ cats, monthKey:thisMonthKey, rows, money:n=>`${sym}${fmt(n)}` });
       return best ? { text:best.text, ok:best.ok } : null;
     })();
@@ -11453,9 +11455,11 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     // against the same stretch of last week. "Later" hides it until next week.
     const weekly = weeklyNow;
     const weeklyLaterId = `weekly_${weekly.weekKey}`;
-    if((weekly.thisWeek>0 || weekly.lastWeek>0) && !dismissedAlerts.includes(weeklyLaterId)){
-      CARDS.aiInsight = (
-        <div key="aiInsight" data-testid="weekly-summary" style={{ ...card,background:`linear-gradient(135deg,${T.accent}0c,${T.card})` }}>
+    // The weekly summary and the category insight (what is normal for a category, domain/insights/lumps.js) are two cards, both shown: the insight used to sit in the
+    // same slot and was hidden whenever there was any spending this week or last, which is nearly always.
+    const weeklyCard = ((weekly.thisWeek>0 || weekly.lastWeek>0) && !dismissedAlerts.includes(weeklyLaterId)) ? (
+
+        <div data-testid="weekly-summary" style={{ ...card,background:`linear-gradient(135deg,${T.accent}0c,${T.card})` }}>
           <div style={{ color:T.sub,fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,marginBottom:4 }}>This week</div>
           <div style={{ color:T.text,fontSize:14,fontWeight:800 }}>{weekly.headline}</div>
           <div style={{ display:"flex",alignItems:"baseline",gap:10,marginTop:6,flexWrap:"wrap" }}>
@@ -11468,10 +11472,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             <button onClick={()=>setDismissedAlerts(prev=>prev.includes(weeklyLaterId)?prev:[...prev,weeklyLaterId])} style={{ background:"none",border:`1px solid ${T.border}`,borderRadius:8,padding:"7px 14px",color:T.sub,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"Inter,sans-serif" }}>Later</button>
           </div>
         </div>
-      );
-    } else if(insightCandidate){
-      CARDS.aiInsight = (
-        <div key="aiInsight" style={{ ...card,background:`linear-gradient(135deg,${T.accent}0c,${T.card})` }}>
+      ) : null;
+    const insightCard = insightCandidate ? (
+
+        <div data-testid="spend-insight" style={{ ...card,background:`linear-gradient(135deg,${T.accent}0c,${T.card})` }}>
           <div style={{ display:"flex",gap:10,alignItems:"flex-start" }}>
             <span style={{ fontSize:20 }}>{insightCandidate.ok?"✨":"📈"}</span>
             <div>
@@ -11480,8 +11484,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             </div>
           </div>
         </div>
-      );
-    }
+      ) : null;
+    if(weeklyCard||insightCard) CARDS.aiInsight = <div key="aiInsight">{weeklyCard}{insightCard}</div>;
 
     return (
       <div style={{ padding:"14px 16px 0" }}>
@@ -14975,6 +14979,14 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           <MiniTrendChart data={spendingTrend.map(m=>({ label:new Date(`${m.monthKey}-01`).toLocaleString("en-IN",{month:"short"}), value:m.amount }))}/>
           <div style={{ color:T.sub,fontSize:9,marginTop:4 }}>Dashed section above is this month's forecast — reuses Budget's own month-end calculation, never a second one.</div>
         </div>
+
+        {/* Where you stand: each category against its own usual range, and the bills coming up (domain/insights/standing.js) */}
+        {(()=>{
+          const standRows = expenseCategoryRows(txns,{ myAmount:getMyExpenseAmount, idsOf:t=>(t.catIds||[t.catId]).filter(Boolean), since:`${addMonthsKey(insightsMonth,-13)}-01` });
+          const standings = allStandings({ cats, rows:standRows, monthKey:insightsMonth });
+          const upcoming = comingUp(bills, todayStr());
+          return <CategoryStanding T={T} sym={sym} fmt={fmt} standings={standings} upcoming={upcoming} driversOf={cid=>driversOf(standRows,cid,insightsMonth)} fmtDate={d=>formatShortDate(d)||d}/>;
+        })()}
 
         {/* 2 · Budget performance */}
         <div style={{ ...card,marginBottom:12 }}>
