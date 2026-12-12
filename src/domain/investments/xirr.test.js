@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { xirr, holdingReturn, portfolioReturn, allocation, reasonText } from "./xirr.js";
+import { xirr, holdingReturn, portfolioReturn, allocation, reasonText, cleanTargets, targetRows, gapSentence, targetsTotal } from "./xirr.js";
 
 test("XI1: the worked example: three SIPs of 10,000, worth 31,800 on 1 July, is about 15.1% a year", () => {
   const r = xirr([{ date: "2026-01-01", amount: -10000 }, { date: "2026-02-01", amount: -10000 }, { date: "2026-03-01", amount: -10000 }, { date: "2026-07-01", amount: 31800 }]);
@@ -64,4 +64,22 @@ test("XI11: allocation shares add to 100 and are biggest first; reasons are plai
   assert.deepEqual(a.map(x => [x.name, x.pct]), [["Mutual Funds", 90], ["Gold", 10]]);
   assert.deepEqual(allocation([]), []);
   assert.equal(reasonText("too-short"), "under 3 months of history"); assert.equal(reasonText("not-valued"), "");
+});
+
+test("XI12: targets are cleaned: only 0 to 100, rounded to a tenth; anything else is dropped", () => {
+  assert.deepEqual(cleanTargets({ "Mutual Funds": "60", Gold: 10.04, Bad: -5, Big: 140, Nan: "x", "": 3 }), { "Mutual Funds": 60, Gold: 10 });
+  assert.deepEqual(cleanTargets(null), {}); assert.deepEqual(cleanTargets([1, 2]), {});
+  assert.equal(targetsTotal({ A: 60, B: 30, C: 10 }), 100);
+});
+test("XI13: rows cover what is held and what has a target, with the gap in points", () => {
+  const alloc = [{ name: "Mutual Funds", pct: 62 }, { name: "Gold", pct: 9 }];
+  const rows = targetRows(alloc, { "Mutual Funds": 60, Gold: 10, Stocks: 30 });
+  assert.deepEqual(rows.map(r => [r.name, r.pct, r.target, r.diff]), [["Mutual Funds", 62, 60, 2], ["Gold", 9, 10, -1], ["Stocks", 0, 30, -30]]);
+  assert.deepEqual(targetRows(alloc, {}).map(r => r.target), [null, null], "no targets: nothing is assumed");
+});
+test("XI14: the sentence says above, below or on target; nothing without a target", () => {
+  assert.equal(gapSentence({ target: 60, diff: 2 }), "2 points above your 60% target");
+  assert.equal(gapSentence({ target: 10, diff: -1.5 }), "1.5 points below your 10% target");
+  assert.equal(gapSentence({ target: 10, diff: 0.2 }), "On target (10%)");
+  assert.equal(gapSentence({ target: null, diff: null }), "");
 });

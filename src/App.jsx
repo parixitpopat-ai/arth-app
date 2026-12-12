@@ -226,7 +226,7 @@ import BiometricUnlock from "./components/BiometricUnlock";
 import { summariseLoans } from "./domain/loans/loanList";
 import { findPossibleDuplicates } from "./domain/futureMoney/duplicateFlags";
 import { applyValuations } from "./domain/investments/valuation";
-import { holdingReturn, portfolioReturn, allocation, reasonText } from "./domain/investments/xirr";
+import { holdingReturn, portfolioReturn, allocation, reasonText, cleanTargets } from "./domain/investments/xirr";
 import ReturnNote from "./components/ReturnNote";
 import PortfolioSummary from "./components/PortfolioSummary";
 import { fetchLatestNav } from "./native/navClient";
@@ -1790,6 +1790,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   const [txnReimbursableOnly, setTxnReimbursableOnly] = useState("");   // work-expense filter: "" off | "all" | "waiting" | "reimbursed"
   const [txnGroupFilter, setTxnGroupFilter] = useState("all");
   const [selectedInvestmentTypeView, setSelectedInvestmentTypeView] = useState("all");
+  // Where the person wants their money to sit, per kind of holding (%). None until they set them; kept on this phone (a preference, not a record).
+  const [investTargets, setInvestTargets] = useState(()=>{ try { return cleanTargets(JSON.parse(localStorage.getItem("arth_invest_targets")||"{}")); } catch { return {}; } });
+  useEffect(()=>{ try { localStorage.setItem("arth_invest_targets", JSON.stringify(investTargets)); } catch { /* the targets are simply not kept */ } },[investTargets]);
   const [pendingPinLength, setPendingPinLength] = useState(null);   // Settings > Security: the PIN length being switched to (4 or 6), applied only when the new PIN has been entered twice
   const [returnNote, setReturnNote] = useState(null);   // "How this is worked out" for a holding or the whole portfolio
   const [investSearch, setInvestSearch] = useState("");   // the Investments screen's search box: fund name, folio / account no., or an amount
@@ -13767,7 +13770,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 )}
                 <input data-testid="invest-search" style={{ ...inp,marginBottom:10 }} placeholder="🔍 Name, folio or amount" value={investSearch} onChange={e=>setInvestSearch(e.target.value)} inputMode="search"/>
                 {(()=>{ const pr=portfolioReturn(allRows.map(r=>({ items:r.folio.items, valuation:r.folio.valuation })),todayStr());
-                  return <PortfolioSummary T={T} sym={sym} fmt={fmt} portfolio={pr} allocation={allocation(allRows)} onOpenReturn={()=>setReturnNote({ name:"All holdings", ret:pr })}/>; })()}
+                  return <PortfolioSummary T={T} sym={sym} fmt={fmt} portfolio={pr} allocation={allocation(allRows)} targets={investTargets} kindNames={[...new Set(INVEST_TYPES.map(t=>String(t.name).split("/")[0].trim()))]} onSaveTargets={setInvestTargets} onOpenReturn={()=>setReturnNote({ name:"All holdings", ret:pr })}/>; })()}
                 {returnNote&&<ReturnNote T={T} sym={sym} fmt={fmt} fmtDate={d=>formatShortDate(d)||d} name={returnNote.name} ret={returnNote.ret} onClose={()=>setReturnNote(null)}/>}
                 {byType.length>1&&(
                   <div data-testid="invest-kinds" style={{ display:"flex",gap:6,overflowX:"auto",marginBottom:10 }}>

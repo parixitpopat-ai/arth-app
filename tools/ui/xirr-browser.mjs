@@ -35,6 +35,15 @@ await p.getByRole("button", { name: "Close" }).click(); await p.waitForTimeout(3
 const sum = p.getByTestId("invest-summary");
 rec("X4 the top of the list shows the portfolio return (15.1%, one holding, the SIP left out) and where the money sits", (await sum.count()) === 1 && await sum.isVisible() && /15\.1% a year/.test(await sum.innerText()) && /1 holding, 1 left out/.test(await sum.innerText()) && (await p.getByTestId("invest-alloc").count()) >= 1, (await sum.innerText()).replace(/\s+/g, " ").slice(0, 200));
 rec("X5 the SIP row says why it has no yearly return", /No yearly return: needs the units you hold/.test(await p.getByTestId("folio-xirr-why").first().innerText()), await p.getByTestId("folio-xirr-why").allInnerTexts());
+rec("T1 with no targets set the summary offers 'Set targets' and shows no gap", (await p.getByTestId("invest-targets-edit").count()) === 1 && /Set targets/.test(await p.getByTestId("invest-targets-edit").innerText()) && (await p.getByTestId("invest-alloc-gap").count()) === 0, {});
+await p.getByTestId("invest-targets-edit").click(); await p.waitForTimeout(300);
+await p.getByTestId("invest-target-Mutual Funds").fill("60"); await p.getByTestId("invest-target-Gold").fill("10");
+const formText = (await p.getByTestId("invest-targets-form").innerText()).replace(/\s+/g, " ");
+rec("T2 the form lists every kind, says the total (70%), and that mutual funds are one kind", /Targets add up to 70%/.test(formText) && /Mutual Funds/.test(formText) && /one kind/.test(formText) && await p.getByTestId("invest-targets-form").isVisible(), formText.slice(0, 200));
+await p.getByTestId("invest-targets-save").click(); await p.waitForTimeout(400);
+const gaps = (await p.getByTestId("invest-alloc-gap").allInnerTexts()).map(x => x.trim());
+rec("T3 saved: Mutual Funds (100% of the money) is 40 points above its 60% target, and Gold (a target but none held) is 10 points below", gaps.includes("40 points above your 60% target") && gaps.includes("10 points below your 10% target"), gaps);
+rec("T4 the targets are kept on the phone", JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem("arth_invest_targets")))) === JSON.stringify({ "Mutual Funds": 60, Gold: 10 }), await p.evaluate(() => localStorage.getItem("arth_invest_targets")));
 rec("X2 the SIP whose units are not known shows no return", idx >= 0 && sip >= 0 && !/a year/.test(rows[sip]), rows[sip]);
 rec("Z1 no page errors", errs.length === 0, errs.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}

@@ -90,3 +90,31 @@ export function allocation(rows) {
   const total = Object.values(by).reduce((a, b) => a + b, 0);
   return total > 0 ? Object.entries(by).map(([name, amount]) => ({ name, amount, pct: Math.round((amount / total) * 1000) / 10 })).sort((a, b) => b.amount - a.amount) : [];
 }
+
+// ── Targets for where the money sits ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// A target is a percentage per KIND of holding (the same kinds the allocation bars show). Arth does not know whether a mutual fund is equity or debt, so it
+// does not pretend to: "Mutual Funds" is one kind. Nothing is assumed: no targets until the person sets them.
+export function cleanTargets(raw) {
+  const out = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) for (const [k, v] of Object.entries(raw)) { const n = Number(v); if (k && Number.isFinite(n) && n >= 0 && n <= 100) out[k] = Math.round(n * 10) / 10; }
+  return out;
+}
+
+/** One row per kind that is held or has a target: { name, pct (now), target|null, diff (points above the target, negative = below) }. Biggest holding first, then the rest. */
+export function targetRows(allocationRows, targets) {
+  const t = cleanTargets(targets), held = new Map((allocationRows || []).map(a => [a.name, a.pct]));
+  const names = [...new Set([...(allocationRows || []).map(a => a.name), ...Object.keys(t)])];
+  return names.map(name => {
+    const pct = held.get(name) || 0, target = name in t ? t[name] : null;
+    return { name, pct, target, diff: target === null ? null : Math.round((pct - target) * 10) / 10 };
+  }).sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+}
+
+export function gapSentence(row) {
+  if (!row || row.target === null) return "";
+  if (Math.abs(row.diff) < 0.5) return `On target (${row.target}%)`;
+  return `${Math.abs(row.diff)} points ${row.diff > 0 ? "above" : "below"} your ${row.target}% target`;
+}
+
+/** The targets add up to this much; a person may leave it at 100 or not, but a total far from 100 is worth saying. */
+export const targetsTotal = t => Math.round(Object.values(cleanTargets(t)).reduce((a, b) => a + b, 0) * 10) / 10;
