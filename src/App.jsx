@@ -226,7 +226,9 @@ import BiometricUnlock from "./components/BiometricUnlock";
 import { summariseLoans } from "./domain/loans/loanList";
 import { findPossibleDuplicates } from "./domain/futureMoney/duplicateFlags";
 import { applyValuations } from "./domain/investments/valuation";
-import { holdingReturn } from "./domain/investments/xirr";
+import { holdingReturn, portfolioReturn, allocation, reasonText } from "./domain/investments/xirr";
+import ReturnNote from "./components/ReturnNote";
+import PortfolioSummary from "./components/PortfolioSummary";
 import { fetchLatestNav } from "./native/navClient";
 import { navFailureMessage } from "./domain/investments/mfNav";
 import HoldingValuePanel from "./components/HoldingValuePanel";
@@ -1786,6 +1788,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
   const [txnReimbursableOnly, setTxnReimbursableOnly] = useState("");   // work-expense filter: "" off | "all" | "waiting" | "reimbursed"
   const [txnGroupFilter, setTxnGroupFilter] = useState("all");
   const [selectedInvestmentTypeView, setSelectedInvestmentTypeView] = useState("all");
+  const [returnNote, setReturnNote] = useState(null);   // "How this is worked out" for a holding or the whole portfolio
   const [investSearch, setInvestSearch] = useState("");   // the Investments screen's search box: fund name, folio / account no., or an amount
   const [editingLiability, setEditingLiability] = useState(null);
   const [editingAsset, setEditingAsset] = useState(null);
@@ -13745,6 +13748,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   </div>
                 )}
                 <input data-testid="invest-search" style={{ ...inp,marginBottom:10 }} placeholder="🔍 Name, folio or amount" value={investSearch} onChange={e=>setInvestSearch(e.target.value)} inputMode="search"/>
+                {(()=>{ const pr=portfolioReturn(allRows.map(r=>({ items:r.folio.items, valuation:r.folio.valuation })),todayStr());
+                  return <PortfolioSummary T={T} sym={sym} fmt={fmt} portfolio={pr} allocation={allocation(allRows)} onOpenReturn={()=>setReturnNote({ name:"All holdings", ret:pr })}/>; })()}
+                {returnNote&&<ReturnNote T={T} sym={sym} fmt={fmt} fmtDate={d=>formatShortDate(d)||d} name={returnNote.name} ret={returnNote.ret} onClose={()=>setReturnNote(null)}/>}
                 {byType.length>1&&(
                   <div data-testid="invest-kinds" style={{ display:"flex",gap:6,overflowX:"auto",marginBottom:10 }}>
                     {[{ id:"all", name:"All" },...byType].map(it=>(
@@ -13774,7 +13780,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                                     ? <div data-testid="folio-gain" style={{ color:r.folio.valuation.gain>=0?T.success:T.danger,fontSize:10,fontWeight:700 }}>{r.folio.valuation.gain>=0?"+":"−"}{sym}{fmt(Math.abs(r.folio.valuation.gain))}{r.folio.valuation.gainPct!==null?` (${r.folio.valuation.gain>=0?"+":""}${r.folio.valuation.gainPct}%)`:""}{r.folio.valuation.stale?" · old price":""}</div>
                                     : null}
                                   {(()=>{ const ret=r.folio.valuation?.valued ? holdingReturn({ items:r.folio.items, valuation:r.folio.valuation, today:todayStr() }) : null;
-                                    return ret&&ret.rate!==null ? <div data-testid="folio-xirr" style={{ color:T.sub,fontSize:10,marginTop:1 }}>{(ret.rate*100).toFixed(1)}% a year · {ret.assumed?"estimate, assumes every instalment was paid":"estimate"}</div> : null; })()}
+                                    if(ret&&ret.rate!==null) return <button data-testid="folio-xirr" onClick={ev=>{ ev.stopPropagation(); setReturnNote({ name:r.name, ret }); }} style={{ background:"none",border:"none",padding:0,marginTop:1,color:T.sub,fontSize:10,cursor:"pointer",fontFamily:"Inter,sans-serif",textAlign:"right" }}>{(ret.rate*100).toFixed(1)}% a year · {ret.assumed?"estimate, assumes every instalment was paid":"estimate"} ›</button>;
+                                    const why=ret?reasonText(ret.reason):""; return why ? <div data-testid="folio-xirr-why" style={{ color:T.sub,fontSize:10,marginTop:1 }}>No yearly return: {why}</div> : null; })()}
                                 </div>
                               </div>
                             </div>

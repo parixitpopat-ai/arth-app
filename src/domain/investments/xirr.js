@@ -53,6 +53,40 @@ export function holdingReturn({ items, valuation, today }) {
     for (let k = 0; ; k++) { const d = addStep(start, step, k); if (d > today) break; flows.push({ date: d, amount: -amt }); if (k > 2000) break; }
   }
   if (!flows.length) return { rate: null, reason: "no-dated-entries" };
-  const r = xirr([...flows, { date: String(valuation.priceDate || today).slice(0, 10), amount: Number(valuation.value) }]);
-  return { ...r, assumed, asOf: String(valuation.priceDate || today).slice(0, 10) };
+  const asOf = String(valuation.priceDate || today).slice(0, 10);
+  const all = [...flows, { date: asOf, amount: Number(valuation.value) }];
+  const r = xirr(all);
+  return { ...r, assumed, asOf, flows: all, invested: flows.reduce((t, f) => t + -f.amount, 0), value: Number(valuation.value) };
+}
+
+/** Why a holding has no yearly return, in words a person would use; "" for a reason that needs no explaining (not valued yet: the row just shows what was put in). */
+export function reasonText(reason) {
+  return ({
+    "units-unknown": "needs the units you hold",
+    "partial-units": "some entries have no price at purchase",
+    "too-short": "under 3 months of history",
+    "no-dated-entries": "entries need dates",
+    "unsupported-frequency": "this SIP frequency is not supported yet",
+    "no-solution": "could not be worked out",
+    "no-sign-change": "nothing has been put in yet",
+    "too-few": "needs at least two dated amounts",
+  })[reason] || "";
+}
+
+/** One yearly return for the holdings that have one, with what they cost and are worth, and how many valued holdings were left out. */
+export function portfolioReturn(holdings, today) {
+  const parts = (holdings || []).map(h => holdingReturn({ items: h.items, valuation: h.valuation, today })).filter(r => r.reason !== "not-valued");
+  const ok = parts.filter(r => r.rate !== null && r.flows);
+  if (!ok.length) return { rate: null, count: 0, left: parts.length };
+  const flows = ok.flatMap(x => x.flows).sort((p, q) => p.date.localeCompare(q.date));
+  const r = xirr(flows);
+  return { rate: r.rate, reason: r.reason, flows, asOf: ok.map(x => x.asOf).sort().pop(), count: ok.length, left: parts.length - ok.length, assumed: ok.some(x => x.assumed), invested: ok.reduce((t, x) => t + x.invested, 0), value: ok.reduce((t, x) => t + x.value, 0) };
+}
+
+/** Where the money sits: the share of each kind of holding, biggest first. `rows` have { typeName, total }. */
+export function allocation(rows) {
+  const by = {};
+  for (const r of rows || []) by[r.typeName] = (by[r.typeName] || 0) + (Number(r.total) || 0);
+  const total = Object.values(by).reduce((a, b) => a + b, 0);
+  return total > 0 ? Object.entries(by).map(([name, amount]) => ({ name, amount, pct: Math.round((amount / total) * 1000) / 10 })).sort((a, b) => b.amount - a.amount) : [];
 }

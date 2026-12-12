@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { xirr, holdingReturn } from "./xirr.js";
+import { xirr, holdingReturn, portfolioReturn, allocation, reasonText } from "./xirr.js";
 
 test("XI1: the worked example: three SIPs of 10,000, worth 31,800 on 1 July, is about 15.1% a year", () => {
   const r = xirr([{ date: "2026-01-01", amount: -10000 }, { date: "2026-02-01", amount: -10000 }, { date: "2026-03-01", amount: -10000 }, { date: "2026-07-01", amount: 31800 }]);
@@ -43,4 +43,25 @@ test("XI8: no return when the value is not trustworthy: not valued, SIP with uni
   assert.equal(holdingReturn({ items: sip, valuation: val({ unitsSource: "worked-out" }), today: "2026-07-02" }).reason, "units-unknown");
   assert.equal(holdingReturn({ items: [{ amount: 1, startDate: "2026-01-01" }], valuation: val({ partialUnits: true }), today: "2026-07-02" }).reason, "partial-units");
   assert.equal(holdingReturn({ items: [{ amount: 100 }], valuation: val(), today: "2026-07-02" }).reason, "no-dated-entries");
+});
+
+test("XI9: a holding's result carries its dated amounts, what went in and what it is worth", () => {
+  const r = holdingReturn({ items: [{ amount: 10000, startDate: "2026-01-01" }, { amount: 10000, startDate: "2026-02-01" }, { amount: 10000, startDate: "2026-03-01" }], valuation: val(), today: "2026-07-02" });
+  assert.equal(r.flows.length, 4); assert.equal(r.invested, 30000); assert.equal(r.value, 31800);
+});
+test("XI10: the portfolio return pools the holdings that have one and counts the ones left out", () => {
+  const a = { items: [{ amount: 10000, startDate: "2026-01-01" }, { amount: 10000, startDate: "2026-02-01" }, { amount: 10000, startDate: "2026-03-01" }], valuation: val() };
+  const b = { items: [{ amount: 5000, startDate: "2026-01-15" }], valuation: val({ value: 5300 }) };
+  const sipUnknown = { items: [{ amount: 100, startDate: "2025-01-01", freq: "monthly" }], valuation: val({ unitsSource: "worked-out" }) };
+  const notValued = { items: [{ amount: 1, startDate: "2025-01-01" }], valuation: { valued: false } };
+  const p = portfolioReturn([a, b, sipUnknown, notValued], "2026-07-02");
+  assert.equal(p.count, 2); assert.equal(p.left, 1, "the SIP with unknown units is left out; a holding that is not valued is not counted at all");
+  assert.equal(p.invested, 35000); assert.equal(p.value, 37100); assert.ok(p.rate > 0.1 && p.rate < 0.2, String(p.rate));
+  assert.equal(portfolioReturn([notValued], "2026-07-02").rate, null);
+});
+test("XI11: allocation shares add to 100 and are biggest first; reasons are plain words", () => {
+  const a = allocation([{ typeName: "Mutual Funds", total: 6000 }, { typeName: "Gold", total: 1000 }, { typeName: "Mutual Funds", total: 3000 }]);
+  assert.deepEqual(a.map(x => [x.name, x.pct]), [["Mutual Funds", 90], ["Gold", 10]]);
+  assert.deepEqual(allocation([]), []);
+  assert.equal(reasonText("too-short"), "under 3 months of history"); assert.equal(reasonText("not-valued"), "");
 });

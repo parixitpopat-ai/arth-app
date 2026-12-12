@@ -15,8 +15,8 @@ await ctx.addInitScript(() => { if (localStorage.getItem("__init")) return; loca
     { id: "i1", type: "mf", name: "Index Test Fund", folioNo: "12345", amount: 10000, freq: "", paymentAccId: "b1", startDate: "2026-01-01" },
     { id: "i2", type: "mf", name: "Index Test Fund", folioNo: "12345", amount: 10000, freq: "", paymentAccId: "b1", startDate: "2026-02-01" },
     { id: "i3", type: "mf", name: "Index Test Fund", folioNo: "12345", amount: 10000, freq: "", paymentAccId: "b1", startDate: "2026-03-01" },
-    { id: "i4", type: "mf", name: "SIP Test Fund", folioNo: "67890", amount: 2000, freq: "monthly", paymentAccId: "b1", startDate: "2025-06-05" }]);
-  set("arth_holding_values", { "mf|folio|12345": { units: 3000, price: 10.6, priceDate: "2026-07-01" } });
+    { id: "i4", type: "mf", name: "SIP Test Fund", folioNo: "67890", amount: 2000, freq: "monthly", paymentAccId: "b1", startDate: "2025-06-05", lastNav: 20 }]);
+  set("arth_holding_values", { "mf|folio|12345": { units: 3000, price: 10.6, priceDate: "2026-07-01" }, "mf|folio|67890": { price: 22, priceDate: "2026-07-01" } });   // the SIP has a price but its units are only worked out from one instalment
   localStorage.setItem("arth_master_user_setup_complete", "true"); });
 const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(String(e)));
 const T = id => p.getByTestId(id);
@@ -26,7 +26,15 @@ await T("nav-money").click(); await p.waitForTimeout(500); await T("section-inve
 const rows = await T("invest-row").allInnerTexts(); console.log("  rows:", rows.map(r => r.replace(/\s+/g, " ")));
 const idx = rows.findIndex(r => /Index Test Fund/.test(r)), sip = rows.findIndex(r => /SIP Test Fund/.test(r));
 const x = T("folio-xirr");
-rec("X1 the Index fund row shows 15.1% a year, marked an estimate, and it is on screen", (await x.count()) === 1 && /15\.1% a year · estimate$/.test((await x.first().innerText()).trim()) && await x.first().isVisible(), (await x.allInnerTexts()));
+rec("X1 the Index fund row shows 15.1% a year, marked an estimate, and it is on screen", (await x.count()) === 1 && /15\.1% a year · estimate ›$/.test((await x.first().innerText()).trim()) && await x.first().isVisible(), (await x.allInnerTexts()));
+await x.first().click(); await p.waitForTimeout(400);
+const note = p.getByTestId("return-note");
+const noteText = (await note.count()) ? (await note.innerText()).replace(/\s+/g, " ") : "";
+rec("X3 tapping the return opens 'How this is worked out' with the dates and amounts, plain gain 6.0% and 15.1% a year, visible", (await note.count()) === 1 && await note.isVisible() && /put in/.test(noteText) && /31,800/.test(noteText) && /6\.0%/.test(noteText) && /15\.1% a year/.test(noteText) && /Price used: as of/.test(noteText), noteText.slice(0, 260));
+await p.getByRole("button", { name: "Close" }).click(); await p.waitForTimeout(300);
+const sum = p.getByTestId("invest-summary");
+rec("X4 the top of the list shows the portfolio return (15.1%, one holding, the SIP left out) and where the money sits", (await sum.count()) === 1 && await sum.isVisible() && /15\.1% a year/.test(await sum.innerText()) && /1 holding, 1 left out/.test(await sum.innerText()) && (await p.getByTestId("invest-alloc").count()) >= 1, (await sum.innerText()).replace(/\s+/g, " ").slice(0, 200));
+rec("X5 the SIP row says why it has no yearly return", /No yearly return: needs the units you hold/.test(await p.getByTestId("folio-xirr-why").first().innerText()), await p.getByTestId("folio-xirr-why").allInnerTexts());
 rec("X2 the SIP whose units are not known shows no return", idx >= 0 && sip >= 0 && !/a year/.test(rows[sip]), rows[sip]);
 rec("Z1 no page errors", errs.length === 0, errs.slice(0, 2));
 await b.close(); try { process.kill(-server.pid); } catch {}
