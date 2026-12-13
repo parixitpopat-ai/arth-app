@@ -51,3 +51,10 @@ test("CI7: flours live under Atta, and rice comes as the varieties people buy", 
   for (const f of ["Besan", "Maida", "Rice flour", "Ragi flour", "Jowar flour", "Bajra flour", "Corn flour", "Chakki atta", "Makki atta"]) { assert.ok(atta.includes(f), f + " under Atta"); assert.ok(!staples.includes(f), f + " not under Staples"); }
   for (const r of ["Basmati rice", "Ukda rice", "Sona masoori rice", "Kolam rice", "Idli rice", "Brown rice"]) assert.ok(rice.includes(r), r);
 });
+
+test("CI8: eyewear has a home: Health > Eye care (named so a search for glasses does not meet the crockery), sunglasses under Lifestyle, eye drops stay under Medicines", () => {
+  const at = (cat, sub) => STARTER_ITEMS.filter(x => x.cat === cat && x.sub === sub).map(x => x.name);
+  for (const n of ["Spectacles", "Spectacle frame", "Contact lenses", "Lens solution", "Eye test"]) assert.ok(at("Health", "Eye care").includes(n), n);
+  assert.deepEqual(at("Lifestyle", "Accessories / Gadgets"), ["Sunglasses"]);
+  assert.ok(at("Health", "Medicines").includes("Eye drops")); assert.ok(!at("Health", "Eye care").includes("Eye drops"), "one item, one place");
+});

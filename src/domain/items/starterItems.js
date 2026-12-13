@@ -63,6 +63,8 @@ const SECTIONS = [
   ["Health", "Medicines", "pkt", "Paracetamol|Cough syrup:nos|Antacid|Pain relief spray:nos|Pain balm:nos|ORS|Antiseptic cream:nos|Cold tablets|Eye drops:nos|Bandage|Cotton roll|Dettol:nos|Digene|Vicks:nos|Band aid|Thermometer:nos|Glucose D|Electral|Crocin|Cetirizine|Betadine|Volini spray"],
   ["Health", "Supplements", "nos", "Multivitamin|Vitamin D|Vitamin C|Omega 3|Calcium|Protein powder:kg|Iron tablets|B12|Zinc|Probiotics|Whey protein:kg|Creatine|Isabgol|Chyawanprash:nos"],
 
+  ["Health", "Eye care", "nos", "Spectacles|Spectacle frame|Spectacle lenses|Progressive lenses|Reading glasses|Computer glasses|Contact lenses:box|Lens solution|Lens case|Spectacle case|Eye test"],
+  ["Lifestyle", "Accessories / Gadgets", "nos", "Sunglasses"],
   ["Lifestyle", "Grooming / Salon", "nos", "Haircut|Hair spa|Facial|Waxing|Threading|Manicure|Pedicure|Shaving kit|Beard oil|Beard trimmer"],
   ["Lifestyle", "Skincare / Cosmetics", "nos", "Moisturiser|Face serum|Face mask|Kajal|Lipstick|Foundation|Compact powder|Nail polish|Makeup remover|Toner|Eyeliner|Mascara|Sunscreen SPF|Face scrub"],
 ];
