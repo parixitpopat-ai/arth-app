@@ -1,6 +1,8 @@
 // Browser check for typed-sentence entry in Quick Add. SYNTHETIC accounts only; every non-local request is aborted
 // and recorded; the app is built with a dead local backend URL, so nothing can reach Supabase.
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { ensureServer } from "../_server.mjs";
+await ensureServer(5197);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5197/";
 const results = []; const blocked = [];
 const rec = (id, pass, detail) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(detail)}`); };

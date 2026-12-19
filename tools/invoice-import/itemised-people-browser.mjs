@@ -1,6 +1,8 @@
 // Breaking an itemised expense up by item for a person or a group, in the real app (Chromium, local dev server, SYNTHETIC data). Chromium only: says nothing about Android.
 //   Setup: npx vite --port 5203 --strictPort &     Run: node tools/invoice-import/itemised-people-browser.mjs
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { ensureServer } from "../_server.mjs";
+await ensureServer(5203);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5203/";
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });

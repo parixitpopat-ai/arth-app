@@ -62,7 +62,25 @@ export const getCardSummary = (card, accounts, txns, toDateOnly, now = new Date(
     if(!d||!lastStatementDate||d<=lastStatementDate) return sum;
     return sum+Number(t.amount||0);
   },0);
-  const totalOutstanding = Math.max(0, lastCycleCharges - inCycleRefunds - paymentsSinceStatement);
+  // Older statements: a charge from before the previous statement that nothing has paid off is still
+  // owed. Payments made up to the last statement date go to the oldest charges first, so the common
+  // case (each statement paid on time) leaves nothing carried over and the figures stay as before.
+  const olderCharges = txns.reduce((sum,t)=>{
+    // Auto-posted EMI instalments are left out: nobody records a payment against each one, so
+    // carrying them would show instalments from months ago as owed forever.
+    if(t.type==="cc_emi"||t.isAutoEmiInstallment||!isCardCharge(t)||!allIds.includes(t.accId)||!t.date||String(t.date)>todayS) return sum;
+    const d=toDateOnly(t.date);
+    return d && prevStatementDate && d<=prevStatementDate ? sum+Number(t.amount||0) : sum;
+  },0);
+  const paidBeforeStatement = txns.reduce((sum,t)=>{
+    const isCcPayment = t.type==="cc_payment" && t.toAccId===card.id;
+    const isCcRefund = t.type==="settlement_in" && t.isRefund && allIds.includes(t.accId);
+    if(!isCcPayment && !isCcRefund) return sum;
+    const d=toDateOnly(t.date);
+    return d && lastStatementDate && d<=lastStatementDate ? sum+Number(t.amount||0) : sum;
+  },0);
+  const carriedOver = Math.max(0, olderCharges - paidBeforeStatement);
+  const totalOutstanding = carriedOver + Math.max(0, lastCycleCharges - inCycleRefunds - paymentsSinceStatement);
   const currentCycleSpend = Math.max(0, txns.reduce((sum,t)=>{
     if(!isCardCharge(t)||!allIds.includes(t.accId)) return sum;
     const txnDate=toDateOnly(t.date);

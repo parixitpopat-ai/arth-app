@@ -2,6 +2,8 @@
 // Prints what each screen shows so before/after of the unification can be compared. Chromium only; says nothing about Android.
 //   Setup: npx vite --port 5210 --strictPort &      Run: node tools/calc/budget-left-browser.mjs
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { ensureServer } from "../_server.mjs";
+await ensureServer(5210);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5210/";
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 const SCENARIOS = [

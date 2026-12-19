@@ -27,7 +27,7 @@ test("OM1 the message lists every item the balance counts, including paid bills 
 test("OM2 a gap between the items and the balance (a payback or petty cash already taken off) is one line, so the lines still add up", () => {
   const items = outstandingItems("s", TXNS, [], "me");
   const msg = buildOutstandingMessage({ name: "Sachin", items, owesMe: 9000 });
-  assert.match(msg, /Already paid or adjusted\n   Your Share - −₹324\.20/);
+  assert.match(msg, /Already paid or adjusted\n {3}Your Share - −₹324\.20/);
   assert.match(msg, /against 5 items/); assert.match(msg, /Total - ₹9000\.00/);
 });
 test("OM3 oldest first; a bill carries its bill and due dates; nothing owed gives a single-line total, never a crash", () => {

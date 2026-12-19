@@ -3,6 +3,8 @@
 // a second loan WITHOUT the field is edited too. Setup: npx vite --port 5210 --strictPort &    Run: node tools/emi/loan-gate-browser.mjs
 // This is a CHROMIUM check. It says nothing about the Android app.
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { ensureServer } from "../_server.mjs";
+await ensureServer(5210);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5210/";
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const PURCHASE = { v: 1, tenure: 6, purchaseValuePaise: 3000000 };

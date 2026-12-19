@@ -4,6 +4,8 @@ import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
 import { writeFileSync, mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 import { makePdf } from "../../src/domain/invoices/testing/pdfMaker.js";
 import { productPage, feePage, BUYER, ADDR, PHONE, TXN } from "../../src/domain/invoices/fixtures/amazonInvoice.fixture.js";
+import { ensureServer } from "../_server.mjs";
+await ensureServer(5210);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5210/";
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const dir = mkdtempSync(join(tmpdir(), "amz-"));

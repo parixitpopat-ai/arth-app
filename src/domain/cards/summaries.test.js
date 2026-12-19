@@ -22,10 +22,12 @@ test("billed = charges in the last statement window; unbilled = charges after it
   assert.equal(s.currentCycleSpend, 500);
 });
 
-test("charges on or before the previous statement date belong to an older, already-issued statement", () => {
+test("a charge on the previous statement date belongs to the older statement; unpaid, it is carried over", () => {
   const s = summary([exp(1, "2026-09-15", 700), exp(2, "2026-10-15", 300)]);
-  assert.equal(s.totalOutstanding, 300); // 15 Sep excluded, 15 Oct (statement day) included
+  assert.equal(s.totalOutstanding, 1000); // 700 still unpaid from the older statement + 300 on this one
   assert.equal(s.currentCycleSpend, 0);
+  const paid = summary([exp(1, "2026-09-15", 700), exp(2, "2026-10-15", 300), { id: 3, type: "cc_payment", date: "2026-10-05", amount: 700, toAccId: "cc", fromAccId: "bank" }]);
+  assert.equal(paid.totalOutstanding, 300); // the older statement was paid on time
 });
 
 test("a payment after the statement date reduces billed, not unbilled", () => {
@@ -70,7 +72,7 @@ test("an investment on the card counts as billed before the statement date and u
 test("statement-date transition: a charge is in exactly one of billed / unbilled", () => {
   // statement day = 15 Oct. Previous statement = 15 Sep.
   const cases = [
-    ["2026-09-15", 0, 0], // on the previous statement date: belongs to the statement before (already issued)
+    ["2026-09-15", 1000, 0], // on the previous statement date: an older statement, still owed when unpaid (not for EMI instalments)
     ["2026-09-16", 1000, 0], // first day of the billed window
     ["2026-10-15", 1000, 0], // statement day itself: billed
     ["2026-10-16", 0, 1000], // day after: unbilled
@@ -79,7 +81,8 @@ test("statement-date transition: a charge is in exactly one of billed / unbilled
   for (const type of ["expense", "investment", "cc_emi"]) {
     for (const [date, billed, unbilled] of cases) {
       const s = summary([{ id: 1, type, date, amount: 1000, accId: "cc" }]);
-      assert.equal(s.totalOutstanding, billed, `${type} ${date} billed`);
+      const expectBilled = type === "cc_emi" && date === "2026-09-15" ? 0 : billed; // auto-posted instalments are not carried over
+      assert.equal(s.totalOutstanding, expectBilled, `${type} ${date} billed`);
       assert.equal(s.currentCycleSpend, unbilled, `${type} ${date} unbilled`);
     }
   }
@@ -100,4 +103,24 @@ test("utilisation uses billed + unbilled together", () => {
   assert.equal(u.available, 8500);
   assert.equal(u.utilisationPct, 15);
   assert.equal(u.overLimit, false);
+});
+
+// Today is 20 Oct 2026; last statement 15 Oct, previous 15 Sep.
+test("an unpaid charge from before the previous statement is still owed", () => {
+  const s = summary([exp(1, "2026-08-10", 3000), exp(2, "2026-10-01", 400)]);
+  assert.equal(s.totalOutstanding, 3400);
+});
+
+test("a payment made in an earlier cycle clears the older charge it paid for", () => {
+  const s = summary([
+    exp(1, "2026-08-10", 3000),
+    { id: 2, type: "cc_payment", date: "2026-09-05", amount: 3000, toAccId: "cc", fromAccId: "bank" },
+    exp(3, "2026-10-01", 400),
+  ]);
+  assert.equal(s.totalOutstanding, 400);
+});
+
+test("paying more than is owed never shows a negative amount", () => {
+  const s = summary([exp(1, "2026-10-01", 400), { id: 2, type: "cc_payment", date: "2026-10-18", amount: 900, toAccId: "cc", fromAccId: "bank" }]);
+  assert.equal(s.totalOutstanding, 0);
 });

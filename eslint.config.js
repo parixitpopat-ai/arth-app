@@ -23,7 +23,7 @@ export default defineConfig([
     ],
     languageOptions: {
       ecmaVersion: 2020,
-      globals: globals.browser,
+      globals: { ...globals.browser, __BUILD_TIME__: 'readonly' },
       parserOptions: {
         ecmaVersion: 'latest',
         ecmaFeatures: { jsx: true },
@@ -37,5 +37,10 @@ export default defineConfig([
       'react-hooks/exhaustive-deps': 'off',
       'react-hooks/rules-of-hooks': 'off',
     },
+  },
+  {
+    // These files export a helper next to a component (or none); splitting them is churn with no user benefit.
+    files: ['src/components/PeriodSelector.jsx', 'src/main.jsx', 'src/screens/ReadinessScreen.jsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])

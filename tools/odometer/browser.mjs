@@ -1,6 +1,8 @@
 // Odometer capture in the real app (local-only dev server, SYNTHETIC vehicle). Drives: menu -> Vehicles -> vehicle -> Fuel tab -> refuels.
 //   Setup: npx vite --port 5197 --strictPort &     Run: node tools/odometer/browser.mjs
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { ensureServer } from "../_server.mjs";
+await ensureServer(5197);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5197/";
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
