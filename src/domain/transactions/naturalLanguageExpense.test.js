@@ -263,8 +263,8 @@ test("regression: a credit-card purchase charges the card and leaves the bank al
   const bankAfter = computeAccountBalance({ accId: "b1", accounts: accs, txns: [rec], isDateInRange: inRange });
   assert.equal(bankAfter, bankBefore, "bank untouched by a card purchase");
   assert.equal(computeAccountBalance({ accId: "c1", accounts: accs, txns: [rec], isDateInRange: inRange }), 0, "a card has no cash balance");
-  const before = getCardSummary(card, accs, [], toDateOnly);
-  const after = getCardSummary(card, accs, [rec], toDateOnly);
+  const before = getCardSummary(card, accs, [], toDateOnly, NOW);   // today pinned to the day the purchase was made
+  const after = getCardSummary(card, accs, [rec], toDateOnly, NOW);
   const owed = s => s.totalOutstanding + s.currentCycleSpend;
   assert.equal(owed(after) - owed(before), 3000, "the card now owes the purchase");
   // Paying the bill later is what moves the bank.

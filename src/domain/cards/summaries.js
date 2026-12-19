@@ -33,11 +33,12 @@ export const getCardCycleDates = (card, refDate = new Date()) => {
 // untouched: an Investment stays an Investment (spending/budget classification is a separate concern).
 const isCardCharge = t => t.type==="expense" || t.type==="investment" || t.type==="cc_emi";
 
-export const getCardSummary = (card, accounts, txns, toDateOnly) => {
-  const { prevStatementDate, lastStatementDate, nextStatementDate, dueOn } = getCardCycleDates(card, new Date());
+// `now` is today; only tests pass it, so a check of a dated purchase does not break as the calendar moves.
+export const getCardSummary = (card, accounts, txns, toDateOnly, now = new Date()) => {
+  const { prevStatementDate, lastStatementDate, nextStatementDate, dueOn } = getCardCycleDates(card, now);
   const linkedUpiIds = accounts.filter(a=>a.type==="upi"&&a.linkedAccount===card.id).map(a=>a.id);
   const allIds = [card.id, ...linkedUpiIds];
-  const today = new Date();
+  const today = now;
   const todayMid = new Date(today.getFullYear(),today.getMonth(),today.getDate(),12,0,0,0);
   const todayS = toLocalDateStr(today);
   const lastCycleCharges = txns.reduce((sum,t)=>{

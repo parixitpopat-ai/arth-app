@@ -1,3 +1,4 @@
+import "../../testSupport/pinClock.js";   // the data below is dated 2026: pin today so the year-dependent names do not change on 1 Jan 2027
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPersonStatement, buildFamilyStatement, reconcileWithPosition } from "./personStatement.js";
