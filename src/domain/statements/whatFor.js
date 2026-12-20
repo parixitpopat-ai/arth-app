@@ -67,10 +67,17 @@ export function whatFor(t, { personId = null, groupId = null, partAmount = null,
       }
     }
   }
+  // Too many categories to read as a list ("Dairy, Snacks, Fruit, Cleaning"): say what it was and how many things.
+  const many = (names) => {
+    if (names.length <= 2) return null;
+    const n = (Array.isArray(t && t.lineItems) ? t.lineItems : []).filter(l => l && !isCharge(l) && String(l.label || "").trim()).length;
+    const who = String((t && (t.merchant || t.desc)) || "").trim();
+    return n > 0 && who ? { kind: "text", items: [], text: `${who} · ${n} ${n === 1 ? "item" : "items"}` } : null;
+  };
   const subs = uniq((Array.isArray(t && t.subIds) && t.subIds.length ? t.subIds : [t && t.subId]).filter(Boolean).map(id => subLabel(id, t.catId)));
-  if (subs.length) return { kind: "sub", items: [], text: subs.join(", ") };
+  if (subs.length) return many(subs) || { kind: "sub", items: [], text: subs.join(", ") };
   const cats = uniq((Array.isArray(t && t.catIds) && t.catIds.length ? t.catIds : [t && t.catId]).filter(Boolean).map(id => catName(id)));
-  if (cats.length) return { kind: "cat", items: [], text: cats.join(", ") };
+  if (cats.length) return many(cats) || { kind: "cat", items: [], text: cats.join(", ") };
   return { kind: "none", items: [], text: "" };
 }
 

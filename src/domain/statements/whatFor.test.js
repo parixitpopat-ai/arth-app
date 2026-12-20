@@ -63,3 +63,23 @@ test("W9 a sub-category is shown by its own name; only a vague one keeps its cat
   assert.equal(sl("g1", "groc"), "Coffee Powder"); assert.equal(sl("t1", "tr"), "Servicing & Repairs");
   assert.equal(sl("g2", "groc"), "Groceries › Other"); assert.equal(sl("nope", "groc"), "");
 });
+
+test("an entry spread over more than two sub-categories reads 'Blinkit · 6 items', not a list of four names", () => {
+  const lines = ["a", "b", "c", "d", "e", "f"].map((id, i) => ({ id, label: "Item " + id, qty: 1, unitPrice: 10 + i }));
+  const t = { merchant: "Blinkit", lineItems: lines, amount: 100, catId: "groc", subIds: ["s1", "s2", "s3", "s4"] };
+  const w = whatFor(t, { partAmount: 50, subLabel: id => ({ s1: "Dairy", s2: "Snacks", s3: "Fruit", s4: "Cleaning" })[id], catName: () => "Groceries" });
+  assert.deepEqual([w.kind, w.text], ["text", "Blinkit · 6 items"]);
+});
+
+test("two sub-categories or fewer still read as the names; with no items to count the names stay", () => {
+  const two = whatFor({ merchant: "Blinkit", lineItems: [{ id: "a", label: "x", qty: 1, unitPrice: 5 }], amount: 9, subIds: ["s1", "s2"] }, { partAmount: 4, subLabel: id => id === "s1" ? "Dairy" : "Snacks" });
+  assert.deepEqual([two.kind, two.text], ["sub", "Dairy, Snacks"]);
+  const four = whatFor({ merchant: "Blinkit", amount: 9, subIds: ["s1", "s2", "s3"] }, { subLabel: id => id });
+  assert.equal(four.kind, "sub");
+});
+
+test("more than two categories with no sub-categories also collapses; one item is 'item'", () => {
+  const t = { desc: "Big Basket", lineItems: [{ id: "a", label: "x", qty: 1, unitPrice: 5 }], amount: 5, catIds: ["a", "b", "c"] };
+  const w = whatFor(t, { partAmount: 2, catName: id => id.toUpperCase() });
+  assert.deepEqual([w.kind, w.text], ["text", "Big Basket · 1 item"]);
+});
