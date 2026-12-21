@@ -6,8 +6,8 @@ await ensureServer(5203);   // starts a dev server when none is running
 const APP = process.env.NL_APP || "http://localhost:5203/";
 const results = []; const rec = (id, pass, d) => { results.push({ id, pass: !!pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${id}  ${JSON.stringify(d)}`); };
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
-async function open(splitMode) {
-  const ctx = await browser.newContext({ timezoneId: "Asia/Kolkata", viewport: { width: 420, height: 900 } });
+async function open(splitMode, width = 420) {
+  const ctx = await browser.newContext({ timezoneId: "Asia/Kolkata", viewport: { width, height: 900 } });
   await ctx.route(u => { try { return !["localhost", "127.0.0.1"].includes(new URL(u).hostname); } catch { return false; } }, r => r.abort());
   await ctx.addInitScript(sm => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1");
     localStorage.setItem("arth_accounts", JSON.stringify([{ id: "b1", name: "Test Bank", type: "bank", openingBalance: 100000, openingBalanceDate: "2026-01-01", last4: "9001" }]));
@@ -119,6 +119,13 @@ const qtyInputs = page => page.locator('input[type="number"][max]');
   const t = (await s.store("arth_txns")).find(x => x.id === "t1");
   const al = (t.allocations || []).find(a => a.targetId === "p1");
   rec("PG22 saved: Vyom has both items (Atta 2, Milk 1), ₹300, to collect", Boolean(al) && JSON.stringify(al.items).includes('"sourceItemId":"l1"') && JSON.stringify(al.items).includes('"sourceItemId":"l2"') && ((t.people || {}).p1?.amount === 300 || al.amount === 300), { al: al && { amount: al.amount, items: al.items }, p1: (t.people || {}).p1 });
+  await s.ctx.close(); }
+
+// ---- G: on a narrow phone the Whole / Half buttons and the amount box stay inside the screen ----
+for (const width of [320, 360]) { const s = await open("none", width); const { page } = s;
+  await addTarget(page, "Vyom"); await page.waitForTimeout(300);
+  const out = await page.evaluate(w => [...document.querySelectorAll("input,button,select")].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return { t: (e.innerText || e.placeholder || e.type || "").slice(0, 20), right: Math.round(r.right) }; }).filter(e => e.right > w + 1), width);
+  rec(`PG23 (${width}px) the Whole / Half buttons and the amount box all sit inside the screen`, (await page.getByTestId("alloc-whole").count()) === 1 && (await page.getByTestId("alloc-amount").count()) === 1 && out.length === 0, out);
   await s.ctx.close(); }
 
 console.log("outcome vector:", JSON.stringify(results));

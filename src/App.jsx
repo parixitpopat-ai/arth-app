@@ -8090,12 +8090,12 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                                 )}
                               </div>
                             </div>
-                            <div style={{ display:"flex",gap:6,alignItems:"center" }}>
+                            <div style={{ display:"flex",gap:6,alignItems:"center",flexWrap:"wrap" }}>
                               {!useItems&&amt>0&&<>
                                 <button data-testid="alloc-whole" onClick={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:quickAmount("whole",amt)}:r))} style={{ background:T.input,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.text,fontFamily:"Inter,sans-serif",whiteSpace:"nowrap" }}>Whole {sym}{fmt(amt)}</button>
                                 <button data-testid="alloc-half" onClick={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:quickAmount("half",amt)}:r))} style={{ background:T.input,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.text,fontFamily:"Inter,sans-serif",whiteSpace:"nowrap" }}>Half</button>
                               </>}
-                              {!useItems&&<input style={{ ...inpSm,flex:1,textAlign:"right" }} type="number" min="0" placeholder={row.mode==="i_owe"&&row.targetType==="person"&&!isEditing?"All of it":"0"} value={row.amount} onChange={e=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:e.target.value}:r))}/>}
+                              {!useItems&&<input data-testid="alloc-amount" style={{ ...inpSm,flex:"1 1 90px",minWidth:0,boxSizing:"border-box",textAlign:"right" }} type="number" min="0" placeholder={row.mode==="i_owe"&&row.targetType==="person"&&!isEditing?"All of it":"0"} value={row.amount} onChange={e=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:e.target.value}:r))}/>}
                               {useItems&&<div style={{ flex:1,textAlign:"right",color:T.text,fontSize:12,fontWeight:700 }}>{sym}{fmt(rowItemTotal)} {rowShare&&rowShare.chargePaise>0?`(items ${sym}${fmt(rowShare.itemsPaise/100)} + charges ${sym}${fmt(rowShare.chargePaise/100)})`:"(from items)"}</div>}
                             </div>
                             {(()=>{
