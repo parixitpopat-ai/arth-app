@@ -46,7 +46,9 @@ await T("conn-bill-edit-b2").dispatchEvent("click"); await p.waitForTimeout(700)
 await T("edit-bill-save").locator("xpath=preceding-sibling::button").first().dispatchEvent("click"); await p.waitForTimeout(800);
 // the All bills list has the Edit buttons too, and a bill's own row still opens its sheet, as before
 await p.getByText(/All bills · \d+/).first().dispatchEvent("click"); await p.waitForTimeout(700);
-rec("E6a the All bills list opens on To pay (the open bill only), with its Edit button", (await T("conn-bill-edit-b3").count()) === 1 && (await T("conn-bill-edit-b1").count()) === 0, {});
+rec("E6a the All bills list opens on All, so every bill is there with its Edit button", (await T("conn-bill-edit-b3").count()) === 1 && (await T("conn-bill-edit-b1").count()) === 1, {});
+await p.getByText(/^To pay · \d+/).first().dispatchEvent("click"); await p.waitForTimeout(600);
+rec("E6b the To pay tab still shows only the open bill", (await T("conn-bill-edit-b3").count()) === 1 && (await T("conn-bill-edit-b1").count()) === 0, {});
 await p.getByText(/^All · \d+/).first().dispatchEvent("click"); await p.waitForTimeout(600);
 rec("E6 the All bills list has an Edit button on each bill too", (await T("conn-bill-edit-b1").count()) === 1 && (await T("conn-bill-edit-b2").count()) === 1 && (await T("conn-bill-edit-b3").count()) === 1, {});
 await T("conn-bill-row-b1").dispatchEvent("click"); await p.waitForTimeout(700);

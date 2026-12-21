@@ -18505,7 +18505,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     // would keep showing the pre-mutation value even after a successful write.
     const ba = billerAccounts.find(x => String(x.id) === String(baProp.id)) || baProp;
     const [subView, setSubView] = useState(null); // null | "allBills" | "payments" | "documents"
-    const [billsSubTab, setBillsSubTab] = useState("topay"); // "topay" | "paid" | "all" (B6)
+    const [billsSubTab, setBillsSubTab] = useState("all"); // "topay" | "paid" | "all" (B6)
     const [viewingConnTxn, setViewingConnTxn] = useState(null); // a Payments & history row (B4/B7 — "opens its Transaction")
     const [addingDoc, setAddingDoc] = useState(false);
 
