@@ -1,3 +1,4 @@
+import { SIP_WORDS } from "./sipHint.js";
 // src/domain/sms/smsInbox.js — turns bank/card SMS read from the phone's inbox into statement-style rows, so they go through the same matching,
 // merge and undo as a statement file. Pure: no phone access here. A message that is not clearly a money message is left out; one that looks like
 // money but cannot be read is returned in `unreadable` (never dropped silently).
@@ -106,7 +107,7 @@ export function parseMoneySms(sms) {
   const desc = isUpi ? `UPI-${utr || "0"}-${who || "UPI payment"}`.replace(/-0-/, "-") : (who || (isCreditDir ? "Bank credit" : "Bank debit"));
   const noName = !isUpi && !who;
   const isCredit = own ? own === "credited" : credit && !/\b(debited|spent)\b/i.test(body);
-  return { ok: true, smsId: String(sms.id != null ? sms.id : `${sms.date}|${body.slice(0, 40)}`), last4s: last4Of(body), tail3: last4Of(body).length ? "" : tail3Of(body),
+  return { ok: true, ...(SIP_WORDS.test(body) ? { sip: true } : {}), smsId: String(sms.id != null ? sms.id : `${sms.date}|${body.slice(0, 40)}`), last4s: last4Of(body), tail3: last4Of(body).length ? "" : tail3Of(body),
     row: { line: 0, date, valueDate: null, desc, ...(noName ? { noName: true } : {}), ref: utr, upiId: extractUpiId(body), amountPaise: isCredit ? paise : -paise, balancePaise: null } };
 }
 

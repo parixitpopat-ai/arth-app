@@ -181,6 +181,7 @@ import { defaultCategoryForBillerType, findMatchingExpenseForBill } from "./doma
 import { getPrepaidAlerts, prepaidAlertText, connectionInactiveState } from "./domain/bills/prepaidAlerts";
 import { shortBillName } from "./domain/bills/shortName";
 import { commitmentPaid } from "./domain/budget/commitmentPaid";
+import { suggestSip } from "./domain/sms/sipHint";
 import { canSettleShare } from "./domain/bills/settleShare";
 import { remainingShare } from "./domain/shared/remainingShare";
 import { settlePersonShareOnTransaction } from "./domain/transactions/legacy/applyRepaymentAllocationsAdapter";
@@ -19478,6 +19479,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             const quick=suggestQuickSave(it,txns,draft.prefill.who); const quickCat=quick?cats.find(c=>c.id===quick.catId):null;
             const saveQuick=()=>{ createTransactionThroughBoundary(quickSaveRecord(it,draft.prefill.who,quick,{ genId, today:todayStr() })); smsInbox.done(it.id); setToast({ message:`${sym}${fmt(Math.abs(it.amountPaise)/100)} saved to ${quickCat.name}` }); };
             const openRepayment=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType("settlement_in"); setAddPrefill({ ...draft.prefill, settlementKind:"repayment", settlePersonId:payerId }); setShowAdd(true); onClose(); };
+            const sip=!sugName&&!payerName&&out?suggestSip(it,txns,draft.prefill.who):null;
+            const openAsInvestment=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType("investment"); setAddPrefill(draft.prefill); setShowAdd(true); onClose(); };
             const openForm=()=>{ setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType(draft.type); setAddPrefill(draft.prefill); setShowAdd(true); onClose(); };
             return (
               <div key={it.id} data-testid="sms-item" data-status={it.status} style={{ background:T.info+"14",border:`1px solid ${T.info}33`,borderRadius:14,padding:"12px 14px",marginBottom:8 }}>
@@ -19490,9 +19493,11 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 </div>
                 {hit&&<div data-testid="sms-hit-note" style={{ color:T.warn,fontSize:11,marginTop:6 }}>{hit.isPersonPayback?`You already recorded paying ${hit.merchant||"them"} back (${formatShortDate(hit.date)||hit.date}). Link it so this message is not counted twice.`:`Looks like your entry “${hit.merchant||hit.desc||"entry"}” (${formatShortDate(hit.date)||hit.date}). Link it instead of adding a copy.`}</div>}
                 {sugName&&<div data-testid="sms-settle-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Paying back {sugName}? You owe {sugName} {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
+                {sip&&<div data-testid="sms-sip-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>{sip.reason==="monthly"?"Same amount to the same place about every month. Is this a SIP?":"This looks like a SIP or mutual fund payment."} It can be recorded as an investment.</div>}
                 {payerName&&<div data-testid="sms-payer-hint" style={{ color:T.warn,fontSize:11,marginTop:6 }}>Is {payerName} paying you back? {payerName} owes you {sym}{fmt(Math.abs(it.amountPaise)/100)}.</div>}
                 <div style={{ display:"flex",gap:6,marginTop:8,flexWrap:"wrap" }}>
                   {quick&&quickCat&&<button data-testid="sms-quicksave" onClick={saveQuick} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Save as {quickCat.icon} {quickCat.name}</button>}
+                  {sip&&<button data-testid="sms-sip" onClick={openAsInvestment} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>Record as investment</button>}
                   {payerName&&<button data-testid="sms-repaid" onClick={openRepayment} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif" }}>{payerName} paid me back</button>}
                   {hit&&<button data-testid="sms-link" onClick={()=>{
                     // An entry takes one bank-message link. If this one already has its link, Link adds nothing; the person has still said "this message is that entry",

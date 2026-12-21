@@ -20,7 +20,7 @@ export function toPendingItems(messages, accounts, { haveIds = [] } = {}) {
     if (have.has(p.smsId)) return;
     have.add(p.smsId);
     const keyed = withImportKeys([{ ...p.row, line: 1 }], accId || "sms")[0];
-    items.push({ id: p.smsId, accountId: accId || "", date: p.row.date, amountPaise: p.row.amountPaise, desc: p.row.desc, ref: p.row.ref || "", upiId: p.row.upiId || "", ...(p.row.noName ? { noName: true } : {}), importKey: keyed.importKey, row: keyed });
+    items.push({ id: p.smsId, accountId: accId || "", date: p.row.date, amountPaise: p.row.amountPaise, desc: p.row.desc, ...(p.sip ? { sip: true } : {}), ref: p.row.ref || "", upiId: p.row.upiId || "", ...(p.row.noName ? { noName: true } : {}), importKey: keyed.importKey, row: keyed });
   };
   for (const [accId, list] of sorted.byAccount) list.forEach(p => push(p, accId));
   sorted.noAccount.forEach(p => push(p, ""));
