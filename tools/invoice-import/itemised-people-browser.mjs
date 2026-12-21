@@ -83,6 +83,7 @@ const qtyInputs = page => page.locator('input[type="number"][max]');
   await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(250);
   await page.getByTestId("alloc-items-all").click(); await page.waitForTimeout(200);
   const all = await page.locator('input[data-testid^="alloc-item-"]:checked').count();
+  if (process.env.SHOT) { await page.getByTestId("alloc-items-all").scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -200)); await page.waitForTimeout(150); await page.screenshot({ path: process.env.SHOT }); }
   rec("PG13 'All items' ticks both items at once, and the share is the whole bill (₹300 from items)", all === 2 && /₹300 \(from items\)/.test(await page.locator("body").innerText()), { all });
   await page.getByTestId("alloc-items-none").click(); await page.waitForTimeout(200);
   rec("PG14 'None' unticks them all again", (await page.locator('input[data-testid^="alloc-item-"]:checked').count()) === 0, {});

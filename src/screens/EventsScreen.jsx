@@ -12,18 +12,20 @@ import { toLocalDateStr } from "../helpers/dateHelpers";
 import { genId } from "../helpers/idGenerator";
 import BottomSheet from "../components/BottomSheet";
 import EmptyState from "../components/EmptyState";
+import { cleanEndDate, perDay, rangeText } from "../domain/events/eventRange";
 
 export const AddEventModal = ({ existing, onClose, T, inp, lbl, people, setEvents, EVENT_TYPES }) => {
   const isEdit = Boolean(existing);
   const [name, setName] = useState(existing?.name||"");
   const [occasionType, setOccasionType] = useState(existing?.occasionType||"trip");
   const [date, setDate] = useState(existing?.date||toLocalDateStr(new Date()));
+  const [endDate, setEndDate] = useState(existing?.endDate||"");
   const [selectedPeople, setSelectedPeople] = useState(existing?.peopleIds||[]);
   const [budget, setBudget] = useState(existing?.budget?String(existing.budget):"");
   const canSave = name.trim();
   const handleSave = () => {
     if(!canSave) return;
-    const record = { id: existing?.id||genId(), name:name.trim(), occasionType, date, peopleIds:selectedPeople, budget:parseFloat(budget)||0, createdAt:existing?.createdAt||Date.now() };
+    const record = { id: existing?.id||genId(), name:name.trim(), occasionType, date, endDate:cleanEndDate(date, endDate), peopleIds:selectedPeople, budget:parseFloat(budget)||0, createdAt:existing?.createdAt||Date.now() };
     setEvents(prev=>isEdit?prev.map(x=>x.id===existing.id?record:x):[record, ...prev]);
     onClose();
   };
@@ -46,10 +48,17 @@ export const AddEventModal = ({ existing, onClose, T, inp, lbl, people, setEvent
             ))}
           </div>
         </div>
-        <div>
-          <span style={lbl}>Date</span>
-          <input style={inp} type="date" value={date} onChange={e=>setDate(e.target.value)}/>
+        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
+          <div style={{ minWidth:0 }}>
+            <span style={lbl}>{endDate?"Starts":"Date"}</span>
+            <input data-testid="event-start" style={inp} type="date" value={date} onChange={e=>setDate(e.target.value)}/>
+          </div>
+          <div style={{ minWidth:0 }}>
+            <span style={lbl}>Ends (optional)</span>
+            <input data-testid="event-end" style={inp} type="date" min={date} value={endDate} onChange={e=>setEndDate(e.target.value)}/>
+          </div>
         </div>
+        {endDate&&endDate<date&&<div data-testid="event-end-warning" style={{ color:T.warn,fontSize:11,marginTop:-6 }}>The end date is before the start, so it will not be saved.</div>}
         <div>
           <span style={lbl}>Budget (optional)</span>
           <input style={inp} type="number" placeholder="e.g. 60000" value={budget} onChange={e=>setBudget(e.target.value)}/>
@@ -81,7 +90,7 @@ export const EventDetailModal = ({ event, onClose, T, sym, fmt, txns, getMyExpen
       <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12 }}>
         <div>
           <div style={{ color:T.text,fontSize:16,fontWeight:900 }}>{et.icon} {event.name}</div>
-          <div style={{ color:T.sub,fontSize:11,marginTop:2 }}>{formatShortDate(event.date)||event.date}</div>
+          <div data-testid="event-range" style={{ color:T.sub,fontSize:11,marginTop:2 }}>{rangeText(event, d=>formatShortDate(d)||d)}</div>
         </div>
         <button onClick={onClose} style={{ background:T.input,border:"none",color:T.sub,borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:16,fontFamily:"Inter,sans-serif" }}>x</button>
       </div>
@@ -94,6 +103,7 @@ export const EventDetailModal = ({ event, onClose, T, sym, fmt, txns, getMyExpen
         <div style={{ background:T.input,borderRadius:14,padding:"14px",textAlign:"center" }}>
           <div style={{ color:T.text,fontSize:20,fontWeight:900 }}>{sym}{fmt(total)}</div>
           <div style={{ color:T.sub,fontSize:10,marginTop:2 }}>OVERALL</div>
+          {perDay(total, event)!=null&&<div data-testid="event-per-day" style={{ color:T.sub,fontSize:10,marginTop:2 }}>about {sym}{fmt(perDay(total, event))} a day</div>}
         </div>
         <div style={{ background:T.accentSoft,borderRadius:14,padding:"14px",textAlign:"center" }}>
           <div style={{ color:T.accent,fontSize:20,fontWeight:900 }}>{sym}{fmt(myTotal)}</div>
@@ -150,7 +160,7 @@ export const EventsListModal = ({ onClose, T, sym, fmt, events, txns, formatShor
               <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center" }}>
                 <div>
                   <div style={{ color:T.text,fontSize:13,fontWeight:800 }}>{et.icon} {ev.name}</div>
-                  <div style={{ color:T.sub,fontSize:10,marginTop:2 }}>{formatShortDate(ev.date)||ev.date}</div>
+                  <div style={{ color:T.sub,fontSize:10,marginTop:2 }}>{rangeText(ev, d=>formatShortDate(d)||d)}</div>
                 </div>
                 <div style={{ color:T.accent,fontSize:13,fontWeight:800 }}>{sym}{fmt(total)}</div>
               </div>

@@ -185,6 +185,7 @@ import { commitmentPaid } from "./domain/budget/commitmentPaid";
 import { suggestSip } from "./domain/sms/sipHint";
 import { canSettleShare } from "./domain/bills/settleShare";
 import { toggleItemQty, pickAllItems, itemChecked, quickAmount } from "./domain/transactions/itemPick";
+import { eventContaining, rangeText } from "./domain/events/eventRange";
 import { remainingShare } from "./domain/shared/remainingShare";
 import { settlePersonShareOnTransaction } from "./domain/transactions/legacy/applyRepaymentAllocationsAdapter";
 import BillPhotoReview from "./screens/BillPhotoReview.jsx";
@@ -8246,11 +8247,16 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                         <span style={{ color:T.sub,fontSize:18 }}>›</span>
                       </div>
                     )}
+                    {!eventLinkId&&txnType==="expense"&&(()=>{ const hit=eventContaining(events, date); return hit ? (
+                      <div data-testid="event-suggest" style={{ background:T.accent+"14",borderRadius:12,padding:"10px 12px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10 }}>
+                        <span style={{ color:T.text,fontSize:12 }}>📅 {formatShortDate(date)||date} falls inside <b>{hit.name}</b> ({rangeText(hit, d=>formatShortDate(d)||d)}). Tag this expense to it?</span>
+                        <button data-testid="event-suggest-yes" onClick={()=>setEventLinkId(hit.id)} style={{ background:T.accent,border:"none",borderRadius:20,padding:"6px 12px",cursor:"pointer",fontSize:11,fontWeight:800,color:T.accentInk,fontFamily:"Inter,sans-serif",flexShrink:0 }}>Yes, tag it</button>
+                      </div>) : null; })()}
                     {eventLinkId&&(()=>{ const ev=events.find(x=>x.id===eventLinkId); if(!ev) return null; const et=EVENT_TYPES.find(x=>x.id===ev.occasionType)||EVENT_TYPES[EVENT_TYPES.length-1]; return (
                       <div onClick={()=>openPicker("trip")} style={rowStyle}>
                         <span style={{ width:36,height:36,borderRadius:12,background:T.pill,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,flex:"none" }}>{et.icon}</span>
                         <span style={{ flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:2 }}>
-                          <span style={{ color:T.sub,fontSize:12 }}>Trip · {formatShortDate(ev.date)||ev.date}</span>
+                          <span style={{ color:T.sub,fontSize:12 }}>Trip · {rangeText(ev, d=>formatShortDate(d)||d)}</span>
                           <span style={{ color:T.text,fontSize:15,fontWeight:500 }}>{ev.name}</span>
                         </span>
                         <span style={{ color:T.sub,fontSize:18 }}>›</span>
