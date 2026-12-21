@@ -45,3 +45,23 @@ export function spreadMonths(spread) {
   const shares = spreadShares(spread.amount, spread.months);
   return shares.map((share, i) => ({ monthKey: shiftMonth(spread.startMonth, i), share }));
 }
+
+/**
+ * How much a month's budget SPENT changes because of spread plans (a number to ADD to the month's actual spending).
+ *   + the month's share of every spread that covers it (money already paid or promised that belongs to this month's budget), and
+ *   - the whole payment, in the month the cash left, once that payment has been made (its share is counted in the months it covers instead).
+ * A payment still to come is not taken out of any month yet. Cash and the entries themselves are never changed.
+ * @param {Array} spreads  the stored spread plans
+ * @param {string} monthKey "YYYY-MM"
+ * @param {string} today   "YYYY-MM-DD", to tell a payment already made from one still to come
+ */
+export function spreadBudgetAdjustment(spreads, monthKey, today) {
+  let adj = 0;
+  for (const sp of Array.isArray(spreads) ? spreads : []) {
+    const pos = spreadInMonth(sp, monthKey);
+    if (pos) adj += pos.share;
+    const paid = sp.cashDate && String(sp.cashDate).slice(0, 7) === monthKey && sp.cashDate <= today;
+    if (paid) adj -= r2(sp.amount);
+  }
+  return r2(adj);
+}

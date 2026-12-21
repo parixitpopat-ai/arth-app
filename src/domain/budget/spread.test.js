@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spreadShares, createSpread, spreadInMonth, spreadMonths } from "./spread.js";
+import { spreadShares, createSpread, spreadInMonth, spreadMonths, spreadBudgetAdjustment } from "./spread.js";
 
 let n = 0; const genId = () => `s${++n}`;
 
@@ -34,4 +34,35 @@ test("PA15: position of each month inside the spread, and nothing outside it", (
   // crosses a year boundary
   assert.equal(spreadInMonth(sp, "2027-01").index, 2);
   assert.deepEqual(spreadMonths(sp).map(m => m.monthKey), ["2026-11", "2026-12", "2027-01"]);
+});
+
+// ---- the month's budget view: spread shares count in each month they cover; the paid lump comes out of the month it was paid
+const gym = { id: "s1", key: "txn:g1", label: "Gym", amount: 12000, startMonth: "2027-01", months: 12, cashDate: "2026-12-05" };
+
+test("a month the spread covers is charged its share even though nothing was paid in it", () => {
+  assert.equal(spreadBudgetAdjustment([gym], "2027-01", "2027-01-10"), 1000);
+  assert.equal(spreadBudgetAdjustment([gym], "2027-12", "2027-01-10"), 1000);
+});
+
+test("the month the cash left comes down by the lump that was paid, and is charged nothing if it is outside the spread", () => {
+  assert.equal(spreadBudgetAdjustment([gym], "2026-12", "2027-01-10"), -12000);
+  assert.equal(spreadBudgetAdjustment([gym], "2026-11", "2027-01-10"), 0);
+  assert.equal(spreadBudgetAdjustment([gym], "2028-01", "2028-02-01"), 0);
+});
+
+test("when the spread starts in the month it was paid, that month nets to its share minus the lump", () => {
+  const same = { ...gym, startMonth: "2026-12", cashDate: "2026-12-05" };
+  assert.equal(spreadBudgetAdjustment([same], "2026-12", "2026-12-20"), 1000 - 12000);
+});
+
+test("a payment that has not happened yet is not taken out of any month; only the shares count", () => {
+  const later = { ...gym, cashDate: "2027-03-01" };
+  assert.equal(spreadBudgetAdjustment([later], "2027-03", "2027-01-10"), 1000);
+  assert.equal(spreadBudgetAdjustment([later], "2027-03", "2027-03-02"), 1000 - 12000);
+});
+
+test("several spreads add up; none gives zero", () => {
+  assert.equal(spreadBudgetAdjustment([gym, { ...gym, id: "s2", key: "txn:g2", amount: 600, months: 6 }], "2027-02", "2027-02-10"), 1100);
+  assert.equal(spreadBudgetAdjustment([], "2027-02", "2027-02-10"), 0);
+  assert.equal(spreadBudgetAdjustment(null, "2027-02", "2027-02-10"), 0);
 });

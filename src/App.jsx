@@ -117,7 +117,7 @@ import { getCardUsage, summariseCardLimits, emiBalanceForCard } from "./domain/c
 import { shouldDebitOnLoanGiven, buildLoanDisbursalTxn } from "./domain/loans/disbursal";
 import { buildLoanGiven } from "./domain/loans/loanGiven";
 import { suggestBillPaymentVendors } from "./domain/bills/billVendorSuggestions";
-import { createSpread } from "./domain/budget/spread";
+import { createSpread, spreadBudgetAdjustment } from "./domain/budget/spread";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
 import { allocateCcPaymentToEmiInstallments, mergeEmiSettlementInto } from "./domain/cards/emiSettlement";
 import { projectLoansToDebtServiceEvents } from "./domain/debt/futureMoney";
@@ -11044,7 +11044,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const homeCommittedSaving = futureMoney.committedSaving;
     const homeUnpaidSpending = homeCommittedSpending.filter(c=>c.status!=="paid");
     const homeThisMonthTxns = txns.filter(t=>t.date&&t.date.startsWith(homeMonthKey));
-    const homeMonthSpend = getHouseholdAttributedTotal({ periodTransactions: homeThisMonthTxns, allTransactions: txns });
+    // Spread over months: this month's share of any spread counts, and a lump already paid and spread elsewhere comes out of the month it was paid (domain/budget/spread.js).
+    const homeMonthSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: homeThisMonthTxns, allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, homeMonthKey, todayStr()));
     const homeMonthBudget = getEffectiveMonthlyBudget({ annualBudget, monthOverrides, monthKey:homeMonthKey, carryForwardEnabled:budgetCarryForward, transactions:txns }).effective;
     const homeBudgetLeft = getBudgetLeft({ budget:homeMonthBudget, spent:homeMonthSpend, today:homeTodayDate, monthKey:homeMonthKey });
     const homeSafeToSpend = homeBudgetLeft.remaining;
@@ -16913,7 +16914,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           const dashBudget = getEffectiveMonthlyBudget({ annualBudget, monthOverrides, monthKey:viewMonth, carryForwardEnabled:budgetCarryForward, transactions:txns });
           const baseMonthly = dashBudget.base;
           const dashMonthly = dashBudget.effective;
-          const dashSpend = getHouseholdAttributedTotal({ periodTransactions: txns.filter(t=>t.date&&t.date.startsWith(viewMonth)), allTransactions: txns });
+          const dashSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: txns.filter(t=>t.date&&t.date.startsWith(viewMonth)), allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr()));
           const dashRemaining = getBudgetVariance(dashSpend, dashMonthly).variance;
           const dashBudgetLeft = getBudgetLeft({ budget:dashMonthly, spent:dashSpend, today:new Date(), monthKey:viewMonth });
           const dashLeftDays = dashBudgetLeft.daysLeft;
