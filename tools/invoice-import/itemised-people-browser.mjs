@@ -90,5 +90,36 @@ const qtyInputs = page => page.locator('input[type="number"][max]');
   rec("PG15 no page errors", s.errors.length === 0, s.errors.slice(0, 2));
   await s.ctx.close(); }
 
+// ---- E: select several items, then assign once; items move between people; Mine takes them back ----
+{ const s = await open("none"); const { page } = s;
+  await addTarget(page, "Vyom"); await addTarget(page, "Family"); await page.waitForTimeout(300);
+  rec("PG16 with two people added, the 'Pick items, then choose who they are for' block appears with the two items, both Mine", (await page.getByTestId("item-assign").count()) === 1 && /Atta[^]*Mine[^]*Milk[^]*Mine/.test(await page.getByTestId("item-assign").innerText()), {});
+  await page.getByTestId("assign-select-all").click(); await page.waitForTimeout(150);
+  const bar = (await page.getByTestId("assign-bar").innerText()).replace(/\s+/g, " ");
+  rec("PG17 selecting both shows '2 selected · ₹300' and a button for each person plus Mine", /2 selected · ₹300/.test(bar) && /For Vyom/.test(bar) && /For Family/.test(bar) && /Mine/.test(bar), bar);
+  await page.locator('[data-testid^="assign-to-"]').first().click(); await page.waitForTimeout(250);
+  const owners1 = (await page.getByTestId("item-assign").innerText()).replace(/\s+/g, " ");
+  rec("PG18 one tap gives both items to Vyom (each now shows Vyom) and the pick clears", /Atta Vyom[^]*Milk Vyom/.test(owners1) && (await page.getByTestId("assign-bar").count()) === 0, owners1);
+  await page.getByTestId("assign-pick-l2").check(); await page.locator('[data-testid^="assign-to-"]').nth(1).click(); await page.waitForTimeout(250);
+  const owners2 = (await page.getByTestId("item-assign").innerText()).replace(/\s+/g, " ");
+  rec("PG19 Milk moves to Family and leaves Vyom, who keeps the Atta", /Atta Vyom[^]*Milk Family/.test(owners2), owners2);
+  await page.getByTestId("assign-pick-l1").check(); await page.getByTestId("assign-mine").click(); await page.waitForTimeout(250);
+  const owners3 = (await page.getByTestId("item-assign").innerText()).replace(/\s+/g, " ");
+  rec("PG20 'Mine' takes the Atta back: Atta Mine, Milk still Family", /Atta Mine[^]*Milk Family/.test(owners3), owners3);
+  if (process.env.SHOT2) { await page.getByTestId("item-assign").scrollIntoViewIfNeeded(); await page.getByTestId("assign-pick-l1").check(); await page.waitForTimeout(150); await page.evaluate(() => window.scrollBy(0, 120)); await page.screenshot({ path: process.env.SHOT2 }); }
+  rec("PG21 no page errors", s.errors.length === 0, s.errors.slice(0, 2));
+  await s.ctx.close(); }
+
+// ---- F: items given with the bar are saved the same way as ticked ones ----
+{ const s = await open("none"); const { page } = s;
+  await addTarget(page, "Vyom");
+  await page.getByTestId("assign-select-all").click(); await page.locator('[data-testid^="assign-to-"]').first().click(); await page.waitForTimeout(250);
+  await page.locator('button[title="Collect"]').first().click(); await page.waitForTimeout(200);
+  await page.getByText(/Save Changes/).click(); await page.waitForTimeout(2200);
+  const t = (await s.store("arth_txns")).find(x => x.id === "t1");
+  const al = (t.allocations || []).find(a => a.targetId === "p1");
+  rec("PG22 saved: Vyom has both items (Atta 2, Milk 1), ₹300, to collect", Boolean(al) && JSON.stringify(al.items).includes('"sourceItemId":"l1"') && JSON.stringify(al.items).includes('"sourceItemId":"l2"') && ((t.people || {}).p1?.amount === 300 || al.amount === 300), { al: al && { amount: al.amount, items: al.items }, p1: (t.people || {}).p1 });
+  await s.ctx.close(); }
+
 console.log("outcome vector:", JSON.stringify(results));
 await browser.close(); process.exit(results.every(r => r.pass) ? 0 : 1);

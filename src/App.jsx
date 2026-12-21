@@ -119,6 +119,7 @@ import { buildLoanGiven } from "./domain/loans/loanGiven";
 import { suggestBillPaymentVendors } from "./domain/bills/billVendorSuggestions";
 import { createSpread, spreadBudgetAdjustment, spreadReasons, spreadSourceWeight } from "./domain/budget/spread";
 import SpreadReasons from "./components/SpreadReasons";
+import ItemAssignBar from "./components/ItemAssignBar";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
 import { allocateCcPaymentToEmiInstallments, mergeEmiSettlementInto } from "./domain/cards/emiSettlement";
 import { projectLoansToDebtServiceEvents } from "./domain/debt/futureMoney";
@@ -8142,6 +8143,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                           </div>
                         );
                       })}
+                      <ItemAssignBar lineItems={lineItems} rows={allocRows} onRows={setAllocRows} T={T} sym={sym} fmt={fmt} nameOf={r=>(r.targetType==="group"?groups.find(g=>g.id===r.targetId):getPerson(r.targetId))?.name||"them"}/>
                       {chargeSummary.total>0&&chargeShares.splitCount>0&&(
                         <div data-testid="charge-split-note" style={{ background:T.accent+"12",borderRadius:8,padding:"8px 10px",display:"flex",flexDirection:"column",gap:6 }}>
                           <div style={{ color:T.text,fontSize:11,fontWeight:700 }}>Charges {sym}{fmt(chargeSummary.total)} are shared equally between {chargeShares.splitCount} split{chargeShares.splitCount>1?"s":""}{chargeShares.meCounts?`, you included (your part ${sym}${fmt(chargeShares.meSharePaise/100)})`:""}.</div>

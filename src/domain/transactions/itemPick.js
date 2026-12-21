@@ -23,3 +23,23 @@ export function quickAmount(kind, total) {
   if (kind === "half") return String(Math.round(t * 50) / 100);
   return "";
 }
+
+/** The row an item is given to, or null when it is still the payer's own. */
+export const ownerRowOf = (rows, itemId) => (rows || []).find(r => itemChecked(r.items, itemId)) || null;
+
+/** Select several, assign once: the chosen items (never charges) go to one row with their whole quantity and leave any other row. Other rows keep the rest of their items. */
+export function assignItemsToRow(rows, itemIds, rowId, lineItems) {
+  if (!(rows || []).some(r => r.id === rowId)) return rows;
+  const wanted = pickAllItems(lineItems).filter(i => (itemIds || []).map(String).includes(String(i.sourceItemId)));
+  const ids = new Set(wanted.map(i => String(i.sourceItemId)));
+  return rows.map(r => {
+    const keep = (r.items || []).filter(i => !ids.has(String(i.sourceItemId)));
+    return r.id === rowId ? { ...r, byItems: true, amount: "", items: [...keep, ...wanted] } : { ...r, items: keep };
+  });
+}
+
+/** Mine: the chosen items are taken off every person. */
+export function releaseItems(rows, itemIds) {
+  const ids = new Set((itemIds || []).map(String));
+  return (rows || []).map(r => ({ ...r, items: (r.items || []).filter(i => !ids.has(String(i.sourceItemId))) }));
+}
