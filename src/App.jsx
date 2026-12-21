@@ -16999,6 +16999,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       <div style={{ color:T.sub,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:1 }}>Spent · {monthName}</div>
                       <div style={{ ...MONEY.hero,color:T.text,margin:"4px 0 2px",fontVariantNumeric:"tabular-nums" }}>{sym}{fmt(dashSpend)}</div>
                       <div style={{ color:dashRemaining>=0?T.sub:T.danger,fontSize:14,fontWeight:600,marginBottom:10 }}>of {sym}{fmt(dashMonthly)} · {dashRemaining>=0?`${sym}${fmt(dashRemaining)} left`:`${sym}${fmt(Math.abs(dashRemaining))} over`} · {dashLeftDays} day{dashLeftDays===1?"":"s"}</div>
+                      <div style={{ marginBottom:10 }}><SpreadReasons reasons={spreadReasons(budgetSpreads, viewMonth, todayStr())} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
                       <div role="img" aria-label={`Spent ${sym}${fmt(dashSpend)} of ${sym}${fmt(dashMonthly)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6 }}>
                         <div style={{ height:"100%",width:pct(dashSpend),background:fill,borderRadius:6 }}/>
                         {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}

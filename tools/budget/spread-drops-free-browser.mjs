@@ -44,5 +44,12 @@ const why2 = (await p.getByTestId("spread-reason").allInnerTexts()).join(" | ").
 rec("F7 in December it explains the lump: ₹12,000 paid 05-Dec-2026, counted over 12 months instead (−₹12,000)", /paid 05-Dec-2026, counted over 12 months instead/.test(why2) && /−₹12,000/.test(why2), why2);
 p = await open("2027-01-10", false);
 rec("F8 with no spread there is no 'why' line", (await p.getByTestId("spread-reasons-toggle").count()) === 0, {});
+p = await open("2027-01-10", true);
+await p.getByText(/LEFT IN BUDGET/).first().dispatchEvent("click"); await p.waitForTimeout(900);
+rec("F9 the Budget page has the same 'why' line, closed at first", /Includes ₹1,000 from 1 spread payment/.test(await txt(p)) && (await p.getByTestId("spread-reason").count()) === 0, (await txt(p)).match(/Includes.{0,40}/)?.[0]);
+await p.getByTestId("spread-reasons-toggle").click(); await p.waitForTimeout(300);
+const why3 = (await p.getByTestId("spread-reason").allInnerTexts()).join(" | ").replace(/\s+/g, " ");
+rec("F10 tapping it on Budget lists the gym with ₹1,000", /Gym yearly/.test(why3) && /month 1 of 12/.test(why3) && /₹1,000/.test(why3), why3);
+await p.screenshot({ path: process.env.SHOT || "/tmp/budget-spread.png" });
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
 await b.close(); console.log(`\n${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1);
