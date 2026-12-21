@@ -117,7 +117,7 @@ import { getCardUsage, summariseCardLimits, emiBalanceForCard } from "./domain/c
 import { shouldDebitOnLoanGiven, buildLoanDisbursalTxn } from "./domain/loans/disbursal";
 import { buildLoanGiven } from "./domain/loans/loanGiven";
 import { suggestBillPaymentVendors } from "./domain/bills/billVendorSuggestions";
-import { createSpread, spreadBudgetAdjustment, spreadReasons } from "./domain/budget/spread";
+import { createSpread, spreadBudgetAdjustment, spreadReasons, spreadSourceWeight } from "./domain/budget/spread";
 import SpreadReasons from "./components/SpreadReasons";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
 import { allocateCcPaymentToEmiInstallments, mergeEmiSettlementInto } from "./domain/cards/emiSettlement";
@@ -17119,7 +17119,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
 
                 {people.filter(p=>getPersonModules(p).includes("budget")).map(p=>{
                   const personMonthBudget = getPersonPlanningAllocation(p, viewMonth);
-                  const personMonthSpend = monthTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+getPersonAttributedAmount(t,p.id),0);
+                  // Spread payments: this person's fraction of each (their part of the entry it was made from) is counted in the months it covers.
+                  const personSpreadWeight = sp => spreadSourceWeight(sp, { txns, bills, attributed:t=>getPersonAttributedAmount(t,p.id) });
+                  const personMonthSpend = Math.max(0, monthTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+getPersonAttributedAmount(t,p.id),0) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr(), personSpreadWeight));
                   const personPct = personMonthBudget>0 ? Math.min(100,Math.round(personMonthSpend/personMonthBudget*100)) : 0;
                   const personIsOver = personMonthSpend > personMonthBudget && personMonthBudget > 0;
                   const personDraftInvalid = p.id in personBudgetDrafts
@@ -17147,6 +17149,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       {personDraftInvalid&&(
                         <div style={{ color:T.warn,fontSize:10.5,fontWeight:700,marginTop:4,textAlign:"right" }}>Limits now add up to {sym}{fmt(personDraftInvalid.overBy)} more than what is left. Saved anyway: limits are a guide.</div>
                       )}
+                      <SpreadReasons reasons={spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight)} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                       {personMonthBudget>0&&(
                         <div style={{ color:personIsOver?T.danger:T.sub,fontSize:10.5,marginTop:2 }}>{sym}{fmt(personMonthSpend)} spent · {personIsOver?`${sym}${fmt(personMonthSpend-personMonthBudget)} over`:`${sym}${fmt(personMonthBudget-personMonthSpend)} left`}</div>
                       )}

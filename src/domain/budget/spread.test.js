@@ -85,3 +85,27 @@ test("a spread that does not touch the month is not listed, and the lines add up
   const lines = spreadReasons(two, "2027-02", "2027-02-10");
   assert.equal(lines.reduce((s, l) => s + l.share - l.movedOut, 0), spreadBudgetAdjustment(two, "2027-02", "2027-02-10"));
 });
+
+import { spreadSourceWeight } from "./spread.js";
+
+test("a person's budget takes their fraction of the spread: weight scales the shares and the moved-out lump", () => {
+  const half = () => 0.5;
+  assert.equal(spreadBudgetAdjustment([gym], "2027-01", "2027-01-10", half), 500);
+  assert.equal(spreadBudgetAdjustment([gym], "2026-12", "2027-01-10", half), -6000);
+  assert.equal(spreadBudgetAdjustment([gym], "2027-01", "2027-01-10", () => 0), 0);
+  const r = spreadReasons([gym], "2027-01", "2027-01-10", half);
+  assert.deepEqual([r[0].share, r[0].amount], [500, 6000]);
+  assert.deepEqual(spreadReasons([gym], "2027-01", "2027-01-10", () => 0), []);
+});
+
+test("the source of a spread: the payment's fraction for a person, from the entry it was made from", () => {
+  const txns = [{ id: "g1", amount: 12000 }, { id: "g2", amount: 1000 }];
+  const bills = [{ id: "b1", paidByTxnId: "g2" }, { id: "b2" }];
+  const attributed = (t) => (t.id === "g1" ? 3000 : 1000);
+  assert.equal(spreadSourceWeight({ key: "txn:g1" }, { txns, bills, attributed }), 0.25);
+  assert.equal(spreadSourceWeight({ key: "bill:b1" }, { txns, bills, attributed }), 1);
+  assert.equal(spreadSourceWeight({ key: "bill:b2" }, { txns, bills, attributed }), 0);
+  assert.equal(spreadSourceWeight({ key: null }, { txns, bills, attributed }), 0);
+  assert.equal(spreadSourceWeight({ key: "txn:missing" }, { txns, bills, attributed }), 0);
+  assert.equal(spreadSourceWeight({ key: "txn:g1" }, { txns, bills, attributed: () => 99999 }), 1);
+});

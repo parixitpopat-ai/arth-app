@@ -55,25 +55,42 @@ export function spreadMonths(spread) {
  * @param {string} monthKey "YYYY-MM"
  * @param {string} today   "YYYY-MM-DD", to tell a payment already made from one still to come
  */
-export function spreadBudgetAdjustment(spreads, monthKey, today) {
+export function spreadBudgetAdjustment(spreads, monthKey, today, weightOf = () => 1) {
   let adj = 0;
   for (const sp of Array.isArray(spreads) ? spreads : []) {
+    const w = weightOf(sp);
+    if (!(w > 0)) continue;
     const pos = spreadInMonth(sp, monthKey);
-    if (pos) adj += pos.share;
+    if (pos) adj += pos.share * w;
     const paid = sp.cashDate && String(sp.cashDate).slice(0, 7) === monthKey && sp.cashDate <= today;
-    if (paid) adj -= r2(sp.amount);
+    if (paid) adj -= r2(sp.amount) * w;
   }
   return r2(adj);
 }
 
 /** One line per spread that changes this month's budget figure, to explain it. The lines add up to spreadBudgetAdjustment. */
-export function spreadReasons(spreads, monthKey, today) {
+export function spreadReasons(spreads, monthKey, today, weightOf = () => 1) {
   const out = [];
   for (const sp of Array.isArray(spreads) ? spreads : []) {
+    const w = weightOf(sp);
+    if (!(w > 0)) continue;
     const pos = spreadInMonth(sp, monthKey);
-    const movedOut = sp.cashDate && String(sp.cashDate).slice(0, 7) === monthKey && sp.cashDate <= today ? r2(sp.amount) : 0;
+    const movedOut = sp.cashDate && String(sp.cashDate).slice(0, 7) === monthKey && sp.cashDate <= today ? r2(sp.amount * w) : 0;
     if (!pos && !movedOut) continue;
-    out.push({ id: sp.id, label: sp.label || "Payment", share: pos ? pos.share : 0, index: pos ? pos.index + 1 : null, of: sp.months, amount: r2(sp.amount), cashDate: sp.cashDate || null, movedOut });
+    out.push({ id: sp.id, label: sp.label || "Payment", share: pos ? r2(pos.share * w) : 0, index: pos ? pos.index + 1 : null, of: sp.months, amount: r2(sp.amount * w), cashDate: sp.cashDate || null, movedOut });
   }
   return out;
+}
+
+/**
+ * The fraction (0 to 1) of a spread that belongs to one person: their attributed part of the entry the spread was made from.
+ * `attributed(txn)` is that person's amount on the entry. A spread made from a bill uses the entry that paid the bill; with no entry (or no source) it is 0.
+ */
+export function spreadSourceWeight(sp, { txns, bills, attributed }) {
+  const [kind, id] = String((sp && sp.key) || "").split(":");
+  let txn = null;
+  if (kind === "txn") txn = (txns || []).find(t => String(t.id) === id);
+  else if (kind === "bill") { const b = (bills || []).find(x => String(x.id) === id); txn = b && b.paidByTxnId != null ? (txns || []).find(t => String(t.id) === String(b.paidByTxnId)) : null; }
+  if (!txn || !(Number(txn.amount) > 0)) return 0;
+  return Math.max(0, Math.min(1, Number(attributed(txn)) / Number(txn.amount)));
 }
