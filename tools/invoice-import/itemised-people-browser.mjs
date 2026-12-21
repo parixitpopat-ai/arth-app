@@ -34,8 +34,10 @@ const qtyInputs = page => page.locator('input[type="number"][max]');
   await addTarget(page, "Vyom");
   rec("PG2 'Link to specific items instead' opens a quantity box for every item line", (await page.getByText(/Link to specific items instead/).count()) === 1, {});
   await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(300);
-  rec("PG3 two quantity boxes (Atta 2, Milk 1) appear, and the button now offers the way back", (await qtyInputs(page).count()) === 2 && (await page.getByText(/Use flat amount instead/).count()) === 1, {});
-  await qtyInputs(page).nth(0).fill("1"); await qtyInputs(page).nth(1).fill("1"); await page.waitForTimeout(300);
+  rec("PG3 a tick box for each item (Atta 2, Milk 1) appears, none ticked, and the button now offers the way back", (await page.locator('input[data-testid^="alloc-item-"]').count()) === 2 && (await page.locator('input[data-testid^="alloc-item-"]:checked').count()) === 0 && (await page.getByText(/Use flat amount instead/).count()) === 1, {});
+  await page.getByTestId("alloc-item-l1").check(); await page.getByTestId("alloc-item-l2").check(); await page.waitForTimeout(200);
+  rec("PG3b ticking Atta (2 bought) gives all 2 and shows a quantity box to lower it; Milk (1 bought) has none", (await qtyInputs(page).count()) === 1 && (await qtyInputs(page).first().inputValue()) === "2", {});
+  await qtyInputs(page).first().fill("1"); await page.waitForTimeout(300);
   rec("PG4 the person's share is worked out from the items: 1 Atta + 1 Milk = ₹200", /₹200 \(from items\)/.test(await page.locator("body").innerText()), {});
   await page.locator('button[title="Collect"]').first().click(); await page.waitForTimeout(200);          // the app asks you to choose Attribute / Own / Collect for a person
   const beforeSave = (await page.locator("body").innerText()).replace(/\s+/g, " ");
@@ -53,12 +55,12 @@ const qtyInputs = page => page.locator('input[type="number"][max]');
 // ---- B: a group takes items too; the flat amount can be restored; too many units is refused ----
 { const s = await open("none"); const { page } = s;
   await addTarget(page, "Family"); await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(300);
-  await qtyInputs(page).nth(0).fill("2"); await page.waitForTimeout(200);
-  rec("PG8 a group can take items by quantity (2 Atta = ₹200 from items)", /₹200 \(from items\)/.test(await page.locator("body").innerText()), {});
+  await page.getByTestId("alloc-item-l1").check(); await page.waitForTimeout(200);
+  rec("PG8 a group can take items: ticking Atta gives 2 = ₹200 from items", /₹200 \(from items\)/.test(await page.locator("body").innerText()), {});
   await page.getByText(/Use flat amount instead/).click(); await page.waitForTimeout(300);
   rec("PG9 'Use flat amount instead' brings back the single amount box and clears the item quantities", (await qtyInputs(page).count()) === 0 && (await page.getByText(/Link to specific items instead/).count()) === 1, {});
   await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(200);
-  await qtyInputs(page).nth(0).fill("3"); await page.waitForTimeout(200);
+  await page.getByTestId("alloc-item-l1").check(); await qtyInputs(page).first().fill("3"); await page.waitForTimeout(200);
   await page.getByText(/Save Changes/).click(); await page.waitForTimeout(800);
   const t = (await s.store("arth_txns")).find(x => x.id === "t1");
   rec("PG10 asking for 3 of the 2 bought Atta is refused with a message and nothing is saved", /exceeds bought qty/.test(await page.locator("body").innerText()) && !(t.allocations || []).length && !Object.keys(t.people || {}).length, {});
@@ -67,7 +69,24 @@ const qtyInputs = page => page.locator('input[type="number"][max]');
 // ---- C: an expense that already had the split mode still works the same ----
 { const s = await open("allocate"); const { page } = s;
   await addTarget(page, "Vyom"); await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(200);
-  rec("PG11 an expense already in allocate mode behaves the same (two quantity boxes)", (await qtyInputs(page).count()) === 2, {});
+  rec("PG11 an expense already in allocate mode behaves the same (a tick box for each of the two items)", (await page.locator('input[data-testid^="alloc-item-"]').count()) === 2, {});
+  await s.ctx.close(); }
+
+// ---- D: no typing: Whole / Half fill the amount; All items / None tick every item at once ----
+{ const s = await open("none"); const { page } = s;
+  await addTarget(page, "Vyom");
+  await page.getByTestId("alloc-whole").click(); await page.waitForTimeout(150);
+  const whole = await page.locator('input[type="number"][placeholder="0"], input[type="number"][placeholder="All of it"]').last().inputValue();
+  await page.getByTestId("alloc-half").click(); await page.waitForTimeout(150);
+  const half = await page.locator('input[type="number"][placeholder="0"], input[type="number"][placeholder="All of it"]').last().inputValue();
+  rec("PG12 'Whole' fills the whole ₹300 and 'Half' fills ₹150, with nothing typed", whole === "300" && half === "150", { whole, half });
+  await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(250);
+  await page.getByTestId("alloc-items-all").click(); await page.waitForTimeout(200);
+  const all = await page.locator('input[data-testid^="alloc-item-"]:checked').count();
+  rec("PG13 'All items' ticks both items at once, and the share is the whole bill (₹300 from items)", all === 2 && /₹300 \(from items\)/.test(await page.locator("body").innerText()), { all });
+  await page.getByTestId("alloc-items-none").click(); await page.waitForTimeout(200);
+  rec("PG14 'None' unticks them all again", (await page.locator('input[data-testid^="alloc-item-"]:checked').count()) === 0, {});
+  rec("PG15 no page errors", s.errors.length === 0, s.errors.slice(0, 2));
   await s.ctx.close(); }
 
 console.log("outcome vector:", JSON.stringify(results));

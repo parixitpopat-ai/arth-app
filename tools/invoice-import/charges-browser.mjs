@@ -36,10 +36,11 @@ const body = page => page.locator("body").innerText().then(t => t.replace(/\s+/g
 { const s = await open("none"); const { page } = s;
   rec("CS1 the handling charge is in its own Charges card (amount 13), not in the items list", (await page.getByTestId("charges-card").count()) === 1 && (await page.getByTestId("charge-amount-handling").inputValue()) === "13" && (await page.getByTestId("item-calc-l3").count()) === 0 && (await page.getByTestId("item-calc-l1").count()) === 1, {});
   await addTarget(page, "Vyom"); await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(300);
-  rec("CS2 a charge line cannot be given to a person as an item (only Chips and Coke have quantity boxes)", (await qtyInputs(page).count()) === 2, { n: await qtyInputs(page).count() });
-  await qtyInputs(page).nth(0).fill("1"); await qtyInputs(page).nth(1).fill("1"); await page.waitForTimeout(200);
+  const ticks = page.locator('input[data-testid^="alloc-item-"]');
+  rec("CS2 a charge line cannot be given to a person as an item (only Chips and Coke have tick boxes)", (await ticks.count()) === 2 && (await page.getByTestId("alloc-item-l3").count()) === 0, { n: await ticks.count() });
+  await page.getByTestId("alloc-item-l1").first().check(); await page.getByTestId("alloc-item-l2").first().check(); await qtyInputs(page).first().fill("1"); await page.waitForTimeout(200);
   await addTarget(page, "Asha"); await page.getByText(/Link to specific items instead/).click(); await page.waitForTimeout(300);
-  await qtyInputs(page).nth(2).fill("1"); await page.waitForTimeout(300);
+  await page.getByTestId("alloc-item-l1").nth(1).check(); await qtyInputs(page).nth(1).fill("1"); await page.waitForTimeout(300);
   let t = await body(page);
   rec("CS3 charges are shared equally between 3 splits, you included (your part ₹4.34 with the odd paisa)", /Charges ₹13 are shared equally between 3 splits, you included \(your part ₹4\.34\)/.test(t), { t: t.slice(t.indexOf("Charges ₹"), t.indexOf("Charges ₹") + 120) });
   rec("CS4 Vyom: items ₹60 + charges ₹4.33 = ₹64.33; Asha: items ₹20 + charges ₹4.33 = ₹24.33", /₹64\.33 \(items ₹60 \+ charges ₹4\.33\)/.test(t) && /₹24\.33 \(items ₹20 \+ charges ₹4\.33\)/.test(t), {});

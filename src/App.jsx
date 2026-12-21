@@ -184,6 +184,7 @@ import { shortBillName } from "./domain/bills/shortName";
 import { commitmentPaid } from "./domain/budget/commitmentPaid";
 import { suggestSip } from "./domain/sms/sipHint";
 import { canSettleShare } from "./domain/bills/settleShare";
+import { toggleItemQty, pickAllItems, itemChecked, quickAmount } from "./domain/transactions/itemPick";
 import { remainingShare } from "./domain/shared/remainingShare";
 import { settlePersonShareOnTransaction } from "./domain/transactions/legacy/applyRepaymentAllocationsAdapter";
 import BillPhotoReview from "./screens/BillPhotoReview.jsx";
@@ -8088,6 +8089,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                               </div>
                             </div>
                             <div style={{ display:"flex",gap:6,alignItems:"center" }}>
+                              {!useItems&&amt>0&&<>
+                                <button data-testid="alloc-whole" onClick={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:quickAmount("whole",amt)}:r))} style={{ background:T.input,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.text,fontFamily:"Inter,sans-serif",whiteSpace:"nowrap" }}>Whole {sym}{fmt(amt)}</button>
+                                <button data-testid="alloc-half" onClick={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:quickAmount("half",amt)}:r))} style={{ background:T.input,border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.text,fontFamily:"Inter,sans-serif",whiteSpace:"nowrap" }}>Half</button>
+                              </>}
                               {!useItems&&<input style={{ ...inpSm,flex:1,textAlign:"right" }} type="number" min="0" placeholder={row.mode==="i_owe"&&row.targetType==="person"&&!isEditing?"All of it":"0"} value={row.amount} onChange={e=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,amount:e.target.value}:r))}/>}
                               {useItems&&<div style={{ flex:1,textAlign:"right",color:T.text,fontSize:12,fontWeight:700 }}>{sym}{fmt(rowItemTotal)} {rowShare&&rowShare.chargePaise>0?`(items ${sym}${fmt(rowShare.itemsPaise/100)} + charges ${sym}${fmt(rowShare.chargePaise/100)})`:"(from items)"}</div>}
                             </div>
@@ -8107,13 +8112,19 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                             )}
                             {useItems&&(
                               <div style={{ display:"flex",flexDirection:"column",gap:4,paddingLeft:8 }}>
+                                <div style={{ display:"flex",gap:8,justifyContent:"flex-end" }}>
+                                  <button data-testid="alloc-items-all" onClick={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,items:pickAllItems(lineItems)}:r))} style={{ background:"none",border:"none",color:T.accent,cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"Inter,sans-serif" }}>All items</button>
+                                  <button data-testid="alloc-items-none" onClick={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,items:[]}:r))} style={{ background:"none",border:"none",color:T.sub,cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"Inter,sans-serif" }}>None</button>
+                                </div>
                                 {(lineItems||[]).filter(li=>!isCharge(li)).map(li=>{
                                   const existing = (row.items||[]).find(i=>i.sourceItemId===li.id);
                                   const boughtQty = Math.max(0, parseFloat(li.qty)||0)||1;
+                                  const ticked = itemChecked(row.items, li.id);
                                   return (
-                                    <div key={li.id} style={{ display:"flex",gap:6,alignItems:"center" }}>
-                                      <span style={{ flex:1,color:T.sub,fontSize:11 }}>{li.label} (of {boughtQty})</span>
-                                      <input style={{ ...inpSm,width:60,textAlign:"right" }} type="number" min="0" max={boughtQty} placeholder="0" value={existing?.qty||""} onChange={e=>{
+                                    <div key={li.id} style={{ display:"flex",gap:8,alignItems:"center",minHeight:32 }}>
+                                      <input data-testid={`alloc-item-${li.id}`} type="checkbox" aria-label={`${li.label} for ${target.name}`} checked={ticked} onChange={()=>setAllocRows(prev=>prev.map(r=>r.id===row.id?{...r,items:toggleItemQty(r.items,li)}:r))} style={{ width:18,height:18,accentColor:T.accent,cursor:"pointer",flexShrink:0 }}/>
+                                      <span style={{ flex:1,color:ticked?T.text:T.sub,fontSize:12 }}>{li.label}{boughtQty>1?` (of ${boughtQty})`:""}</span>
+                                      {ticked&&boughtQty>1&&<input style={{ ...inpSm,width:60,textAlign:"right" }} type="number" min="0" max={boughtQty} aria-label={`How many of ${li.label}`} value={existing?.qty||""} onChange={e=>{
                                         const qty = e.target.value;
                                         setAllocRows(prev=>prev.map(r=>{
                                           if(r.id!==row.id) return r;
@@ -8121,7 +8132,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                                           if(parseFloat(qty)>0) items.push({ sourceItemId:li.id, qty });
                                           return {...r,items};
                                         }));
-                                      }}/>
+                                      }}/>}
                                     </div>
                                   );
                                 })}
