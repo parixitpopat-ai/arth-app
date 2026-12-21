@@ -7,9 +7,11 @@ export default function SpreadReasons({ reasons, T, sym, fmt, shortDate }) {
   if (!reasons || reasons.length === 0) return null;
   const net = reasons.reduce((s, r) => s + r.share - r.movedOut, 0);
   const n = reasons.length;
-  const title = net > 0 ? `Includes ${sym}${fmt(net)} from ${n} spread ${n === 1 ? "payment" : "payments"}`
+  const allSpreads = reasons.every(r => !r.text);
+  const noun = allSpreads ? `spread ${n === 1 ? "payment" : "payments"}` : `${n === 1 ? "payment" : "payments"} counted by date`;
+  const title = net > 0 ? `Includes ${sym}${fmt(net)} from ${n} ${noun}`
     : net < 0 ? `${sym}${fmt(-net)} paid this month is counted in other months`
-    : `${n} spread ${n === 1 ? "payment" : "payments"} counted this month`;
+    : `${n} ${noun} this month`;
   return (
     <div onClick={e => e.stopPropagation()} style={{ marginTop: 8 }}>
       <button data-testid="spread-reasons-toggle" aria-expanded={open} onClick={() => setOpen(o => !o)}
@@ -23,7 +25,7 @@ export default function SpreadReasons({ reasons, T, sym, fmt, shortDate }) {
               <div style={{ minWidth: 0 }}>
                 <div style={{ color: T.text, fontSize: 12.5, fontWeight: 700 }}>{r.label}</div>
                 <div style={{ color: T.sub, fontSize: 11, marginTop: 1 }}>
-                  {r.movedOut > 0 ? `${sym}${fmt(r.amount)} paid ${shortDate(r.cashDate) || r.cashDate}, counted over ${r.of} months instead` : `${sym}${fmt(r.amount)} ${r.cashDate ? `paid ${shortDate(r.cashDate) || r.cashDate}, ` : ""}month ${r.index} of ${r.of}`}
+                  {r.text ? r.text : r.movedOut > 0 ? `${sym}${fmt(r.amount)} paid ${shortDate(r.cashDate) || r.cashDate}, counted over ${r.of} months instead` : `${sym}${fmt(r.amount)} ${r.cashDate ? `paid ${shortDate(r.cashDate) || r.cashDate}, ` : ""}month ${r.index} of ${r.of}`}
                 </div>
               </div>
               <div style={{ flexShrink: 0, textAlign: "right", color: r.share - r.movedOut >= 0 ? T.text : T.success, fontSize: 12.5, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>

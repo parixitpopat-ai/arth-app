@@ -120,6 +120,9 @@ import { suggestBillPaymentVendors } from "./domain/bills/billVendorSuggestions"
 import { createSpread, spreadBudgetAdjustment, spreadReasons, spreadSourceWeight, spreadMonthShare } from "./domain/budget/spread";
 import SpreadReasons from "./components/SpreadReasons";
 import ItemAssignBar from "./components/ItemAssignBar";
+import TravelDatesFields from "./components/TravelDatesFields";
+import { travelFieldKind } from "./domain/budget/travelFieldKind";
+import { stayNights, travelLegs, placementAdjustment, placementMonthShare, placementReasons } from "./domain/budget/datedPlacement";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
 import { allocateCcPaymentToEmiInstallments, mergeEmiSettlementInto } from "./domain/cards/emiSettlement";
 import { projectLoansToDebtServiceEvents } from "./domain/debt/futureMoney";
@@ -4512,6 +4515,17 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const learnQueueRef = useRef([]);   // item-catalogue writes deferred until this transaction is saved
     const [eduFeeOpen, setEduFeeOpen] = useState(false);   // ET4: with several lines the School Fees card collapses to its range summary
     const [eventLinkId, setEventLinkId] = useState(isEditing ? (sourceTxn.eventId||"") : "");
+    // When a flight / train / bus or a hotel is used (domain/budget/datedPlacement.js): the budget counts it then, not when it was paid.
+    const [travelPlan, setTravelPlan] = useState(isEditing ? (sourceTxn.travel||null) : null);
+    const [stayPlan, setStayPlan] = useState(isEditing ? (sourceTxn.stay||null) : null);
+    // Tagged to a trip: its dates fill the travel / stay dates when they are still empty (the person can change them).
+    useEffect(()=>{
+      if(!eventLinkId) return;
+      const ev=events.find(x=>x.id===eventLinkId); if(!ev||!ev.date) return;
+      const fk=travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) });
+      if(fk==="travel" && travelLegs(travelPlan).length===0) setTravelPlan({ kind:"oneway", dates:[ev.date] });
+      if(fk==="stay" && !stayPlan?.checkIn) setStayPlan({ checkIn:ev.date, checkOut:ev.endDate||"" });
+    },[eventLinkId, catIds, subIds]);
     const [settleSelectedIds, setSettleSelectedIds] = useState({});
     const [settleAmounts, setSettleAmounts] = useState({});
     const [guestPersonName, setGuestPersonName] = useState("");
@@ -5733,6 +5747,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         transactionRef:transactionRef.trim()||null,
         billerLinkId:billerLinkId||undefined,
         eventId:eventLinkId||undefined,
+        travel:(txnType==="expense" && travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) })==="travel" && travelLegs(travelPlan).length>0) ? { kind:travelPlan.kind||"oneway", dates:travelLegs(travelPlan) } : undefined,
+        stay:(txnType==="expense" && travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) })==="stay" && stayNights(stayPlan?.checkIn, stayPlan?.checkOut)>0) ? { checkIn:stayPlan.checkIn, checkOut:stayPlan.checkOut } : undefined,
         discount:discount?parseFloat(discount):undefined,
         guestPerson:guestPersonName.trim()||undefined,
         guestPersonAmount:guestPersonAmount?parseFloat(guestPersonAmount):undefined,
@@ -8208,6 +8224,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               </div>
             )}
 
+            {txnType==="expense"&&(()=>{
+              const fieldKind = travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) });
+              return fieldKind ? <div style={{ marginBottom:8 }}><TravelDatesFields mode={fieldKind} travel={travelPlan} stay={stayPlan} onTravel={setTravelPlan} onStay={setStayPlan} txnDate={date} amount={amt} T={T} inp={inp} lbl={lbl} sym={sym} fmt={fmt}/></div> : null;
+            })()}
             {/* LINK TO — T3.1 Part B2: Section R row (one row per filled slot, fixed order:
                 biller slot / Trip / Vehicle) + the real per-type LinkPicker experience,
                 replacing B1's single summary row and the interim <select> mechanisms. */}
@@ -11065,7 +11085,10 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const homeUnpaidSpending = homeCommittedSpending.filter(c=>c.status!=="paid");
     const homeThisMonthTxns = txns.filter(t=>t.date&&t.date.startsWith(homeMonthKey));
     // Spread over months: this month's share of any spread counts, and a lump already paid and spread elsewhere comes out of the month it was paid (domain/budget/spread.js).
-    const homeMonthSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: homeThisMonthTxns, allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, homeMonthKey, todayStr()));
+    // Dated entries (flights, trains, buses, hotels): counted in the month they are used (domain/budget/datedPlacement.js).
+    const householdAttr = t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns });
+    const planSkip = new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4)));
+    const homeMonthSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: homeThisMonthTxns, allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, homeMonthKey, todayStr()) + placementAdjustment(txns, homeMonthKey, householdAttr, planSkip));
     const homeMonthBudget = getEffectiveMonthlyBudget({ annualBudget, monthOverrides, monthKey:homeMonthKey, carryForwardEnabled:budgetCarryForward, transactions:txns }).effective;
     const homeBudgetLeft = getBudgetLeft({ budget:homeMonthBudget, spent:homeMonthSpend, today:homeTodayDate, monthKey:homeMonthKey });
     const homeSafeToSpend = homeBudgetLeft.remaining;
@@ -11222,7 +11245,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   <span style={{ color:T.text,fontSize:20,fontWeight:900,fontVariantNumeric:"tabular-nums" }}>Spent {sym}{fmt(homeMonthSpend)}</span>
                   <span style={{ color:T.sub,fontSize:14,fontWeight:600 }}>of {sym}{fmt(homeMonthBudget)}</span>
                 </div>
-                <SpreadReasons reasons={spreadReasons(budgetSpreads, homeMonthKey, todayStr())} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
+                <SpreadReasons reasons={[...spreadReasons(budgetSpreads, homeMonthKey, todayStr()), ...placementReasons(txns, homeMonthKey, householdAttr, planSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                 <div role="img" aria-label={`Spent ${sym}${fmt(homeMonthSpend)} of ${sym}${fmt(homeMonthBudget)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6,margin:"12px 0 4px" }}>
                   <div style={{ height:"100%",width:pct(homeMonthSpend),background:fill,borderRadius:6 }}/>
                   {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}
@@ -16862,7 +16885,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const householdCommitments = mandatoryCommitments.filter(isHouseholdScopedCommitment);
     const liveActiveMandatory = householdCommitments.filter(c=>!(c.skippedMonths||[]).includes(viewMonth));
     // A spread payment already counted in this month (domain/budget/spread.js) is money that is no longer free: it comes off the pool like a commitment.
-    const liveDiscretionaryPool = getDiscretionaryPool(liveMonthly, getMandatoryCommitmentsTotal(liveActiveMandatory) + spreadMonthShare(budgetSpreads, viewMonth));
+    const liveDiscretionaryPool = getDiscretionaryPool(liveMonthly, getMandatoryCommitmentsTotal(liveActiveMandatory) + spreadMonthShare(budgetSpreads, viewMonth) + placementMonthShare(txns, viewMonth, t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns }), new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4)))));
     const liveDiscretionaryAllocated = getDiscretionaryAllocatedTotal([
       ...people.map(p=>getPersonPlanningAllocation(p, viewMonth)),
       ...groups.map(g=>getGroupPlanningAllocation(g, viewMonth)),
@@ -16936,7 +16959,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           const dashBudget = getEffectiveMonthlyBudget({ annualBudget, monthOverrides, monthKey:viewMonth, carryForwardEnabled:budgetCarryForward, transactions:txns });
           const baseMonthly = dashBudget.base;
           const dashMonthly = dashBudget.effective;
-          const dashSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: txns.filter(t=>t.date&&t.date.startsWith(viewMonth)), allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr()));
+          const dashHouseholdAttr = t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns });
+          const dashPlanSkip = new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4)));
+          const dashSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: txns.filter(t=>t.date&&t.date.startsWith(viewMonth)), allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr()) + placementAdjustment(txns, viewMonth, dashHouseholdAttr, dashPlanSkip));
           const dashRemaining = getBudgetVariance(dashSpend, dashMonthly).variance;
           const dashBudgetLeft = getBudgetLeft({ budget:dashMonthly, spent:dashSpend, today:new Date(), monthKey:viewMonth });
           const dashLeftDays = dashBudgetLeft.daysLeft;
@@ -17019,7 +17044,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       <div style={{ color:T.sub,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:1 }}>Spent · {monthName}</div>
                       <div style={{ ...MONEY.hero,color:T.text,margin:"4px 0 2px",fontVariantNumeric:"tabular-nums" }}>{sym}{fmt(dashSpend)}</div>
                       <div style={{ color:dashRemaining>=0?T.sub:T.danger,fontSize:14,fontWeight:600,marginBottom:10 }}>of {sym}{fmt(dashMonthly)} · {dashRemaining>=0?`${sym}${fmt(dashRemaining)} left`:`${sym}${fmt(Math.abs(dashRemaining))} over`} · {dashLeftDays} day{dashLeftDays===1?"":"s"}</div>
-                      <div style={{ marginBottom:10 }}><SpreadReasons reasons={spreadReasons(budgetSpreads, viewMonth, todayStr())} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
+                      <div style={{ marginBottom:10 }}><SpreadReasons reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr()), ...placementReasons(txns, viewMonth, dashHouseholdAttr, dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
                       <div role="img" aria-label={`Spent ${sym}${fmt(dashSpend)} of ${sym}${fmt(dashMonthly)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6 }}>
                         <div style={{ height:"100%",width:pct(dashSpend),background:fill,borderRadius:6 }}/>
                         {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}
@@ -17141,7 +17166,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   const personMonthBudget = getPersonPlanningAllocation(p, viewMonth);
                   // Spread payments: this person's fraction of each (their part of the entry it was made from) is counted in the months it covers.
                   const personSpreadWeight = sp => spreadSourceWeight(sp, { txns, bills, attributed:t=>getPersonAttributedAmount(t,p.id) });
-                  const personMonthSpend = Math.max(0, monthTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+getPersonAttributedAmount(t,p.id),0) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr(), personSpreadWeight));
+                  const personMonthSpend = Math.max(0, monthTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+getPersonAttributedAmount(t,p.id),0) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr(), personSpreadWeight) + placementAdjustment(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip));
                   const personPct = personMonthBudget>0 ? Math.min(100,Math.round(personMonthSpend/personMonthBudget*100)) : 0;
                   const personIsOver = personMonthSpend > personMonthBudget && personMonthBudget > 0;
                   const personDraftInvalid = p.id in personBudgetDrafts
@@ -17169,7 +17194,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       {personDraftInvalid&&(
                         <div style={{ color:T.warn,fontSize:10.5,fontWeight:700,marginTop:4,textAlign:"right" }}>Limits now add up to {sym}{fmt(personDraftInvalid.overBy)} more than what is left. Saved anyway: limits are a guide.</div>
                       )}
-                      <SpreadReasons reasons={spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight)} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
+                      <SpreadReasons reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight), ...placementReasons(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                       {personMonthBudget>0&&(
                         <div style={{ color:personIsOver?T.danger:T.sub,fontSize:10.5,marginTop:2 }}>{sym}{fmt(personMonthSpend)} spent · {personIsOver?`${sym}${fmt(personMonthSpend-personMonthBudget)} over`:`${sym}${fmt(personMonthBudget-personMonthSpend)} left`}</div>
                       )}
