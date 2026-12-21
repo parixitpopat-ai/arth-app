@@ -117,7 +117,8 @@ import { getCardUsage, summariseCardLimits, emiBalanceForCard } from "./domain/c
 import { shouldDebitOnLoanGiven, buildLoanDisbursalTxn } from "./domain/loans/disbursal";
 import { buildLoanGiven } from "./domain/loans/loanGiven";
 import { suggestBillPaymentVendors } from "./domain/bills/billVendorSuggestions";
-import { createSpread, spreadBudgetAdjustment } from "./domain/budget/spread";
+import { createSpread, spreadBudgetAdjustment, spreadReasons } from "./domain/budget/spread";
+import SpreadReasons from "./components/SpreadReasons";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
 import { allocateCcPaymentToEmiInstallments, mergeEmiSettlementInto } from "./domain/cards/emiSettlement";
 import { projectLoansToDebtServiceEvents } from "./domain/debt/futureMoney";
@@ -11202,6 +11203,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   <span style={{ color:T.text,fontSize:20,fontWeight:900,fontVariantNumeric:"tabular-nums" }}>Spent {sym}{fmt(homeMonthSpend)}</span>
                   <span style={{ color:T.sub,fontSize:14,fontWeight:600 }}>of {sym}{fmt(homeMonthBudget)}</span>
                 </div>
+                <SpreadReasons reasons={spreadReasons(budgetSpreads, homeMonthKey, todayStr())} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                 <div role="img" aria-label={`Spent ${sym}${fmt(homeMonthSpend)} of ${sym}${fmt(homeMonthBudget)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6,margin:"12px 0 4px" }}>
                   <div style={{ height:"100%",width:pct(homeMonthSpend),background:fill,borderRadius:6 }}/>
                   {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}

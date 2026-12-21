@@ -65,3 +65,15 @@ export function spreadBudgetAdjustment(spreads, monthKey, today) {
   }
   return r2(adj);
 }
+
+/** One line per spread that changes this month's budget figure, to explain it. The lines add up to spreadBudgetAdjustment. */
+export function spreadReasons(spreads, monthKey, today) {
+  const out = [];
+  for (const sp of Array.isArray(spreads) ? spreads : []) {
+    const pos = spreadInMonth(sp, monthKey);
+    const movedOut = sp.cashDate && String(sp.cashDate).slice(0, 7) === monthKey && sp.cashDate <= today ? r2(sp.amount) : 0;
+    if (!pos && !movedOut) continue;
+    out.push({ id: sp.id, label: sp.label || "Payment", share: pos ? pos.share : 0, index: pos ? pos.index + 1 : null, of: sp.months, amount: r2(sp.amount), cashDate: sp.cashDate || null, movedOut });
+  }
+  return out;
+}

@@ -66,3 +66,22 @@ test("several spreads add up; none gives zero", () => {
   assert.equal(spreadBudgetAdjustment([], "2027-02", "2027-02-10"), 0);
   assert.equal(spreadBudgetAdjustment(null, "2027-02", "2027-02-10"), 0);
 });
+
+import { spreadReasons } from "./spread.js";
+
+test("the reasons a month's budget is counted differently: one line per spread, with its share and where it is in the plan", () => {
+  const r = spreadReasons([gym], "2027-03", "2027-03-10");
+  assert.deepEqual(r, [{ id: "s1", label: "Gym", share: 1000, index: 3, of: 12, amount: 12000, cashDate: "2026-12-05", movedOut: 0 }]);
+});
+
+test("in the month the cash left, the lump that was moved out of that month is listed too", () => {
+  const r = spreadReasons([gym], "2026-12", "2027-01-10");
+  assert.deepEqual(r, [{ id: "s1", label: "Gym", share: 0, index: null, of: 12, amount: 12000, cashDate: "2026-12-05", movedOut: 12000 }]);
+});
+
+test("a spread that does not touch the month is not listed, and the lines add up to the adjustment", () => {
+  assert.deepEqual(spreadReasons([gym], "2028-06", "2028-06-10"), []);
+  const two = [gym, { ...gym, id: "s2", label: "Insurance", amount: 600, months: 6 }];
+  const lines = spreadReasons(two, "2027-02", "2027-02-10");
+  assert.equal(lines.reduce((s, l) => s + l.share - l.movedOut, 0), spreadBudgetAdjustment(two, "2027-02", "2027-02-10"));
+});
