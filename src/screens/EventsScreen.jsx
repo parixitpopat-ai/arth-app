@@ -48,14 +48,14 @@ export const AddEventModal = ({ existing, onClose, T, inp, lbl, people, setEvent
             ))}
           </div>
         </div>
-        <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
+        <div style={{ display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10 }}>
           <div style={{ minWidth:0 }}>
             <span style={lbl}>{endDate?"Starts":"Date"}</span>
-            <input data-testid="event-start" style={inp} type="date" value={date} onChange={e=>setDate(e.target.value)}/>
+            <input data-testid="event-start" style={{ ...inp,minWidth:0,maxWidth:"100%" }} type="date" value={date} onChange={e=>setDate(e.target.value)}/>
           </div>
           <div style={{ minWidth:0 }}>
             <span style={lbl}>Ends (optional)</span>
-            <input data-testid="event-end" style={inp} type="date" min={date} value={endDate} onChange={e=>setEndDate(e.target.value)}/>
+            <input data-testid="event-end" style={{ ...inp,minWidth:0,maxWidth:"100%" }} type="date" min={date} value={endDate} onChange={e=>setEndDate(e.target.value)}/>
           </div>
         </div>
         {endDate&&endDate<date&&<div data-testid="event-end-warning" style={{ color:T.warn,fontSize:11,marginTop:-6 }}>The end date is before the start, so it will not be saved.</div>}

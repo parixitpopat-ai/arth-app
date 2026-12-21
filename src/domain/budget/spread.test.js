@@ -109,3 +109,13 @@ test("the source of a spread: the payment's fraction for a person, from the entr
   assert.equal(spreadSourceWeight({ key: "txn:missing" }, { txns, bills, attributed }), 0);
   assert.equal(spreadSourceWeight({ key: "txn:g1" }, { txns, bills, attributed: () => 99999 }), 1);
 });
+
+import { spreadMonthShare } from "./spread.js";
+
+test("the amount of a month's budget already taken by spread payments: the shares only, never the moved-out lump", () => {
+  assert.equal(spreadMonthShare([gym], "2027-01"), 1000);
+  assert.equal(spreadMonthShare([gym], "2026-12"), 0);
+  assert.equal(spreadMonthShare([gym, { ...gym, id: "s2", amount: 600, months: 6 }], "2027-02"), 1100);
+  assert.equal(spreadMonthShare([gym], "2027-01", () => 0.5), 500);
+  assert.equal(spreadMonthShare(null, "2027-01"), 0);
+});

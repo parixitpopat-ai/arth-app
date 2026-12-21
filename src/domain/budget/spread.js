@@ -94,3 +94,14 @@ export function spreadSourceWeight(sp, { txns, bills, attributed }) {
   if (!txn || !(Number(txn.amount) > 0)) return 0;
   return Math.max(0, Math.min(1, Number(attributed(txn)) / Number(txn.amount)));
 }
+
+/** What spread payments already take out of a month's budget plan: the month's shares only (the lump that was paid is not added back). Used for the Discretionary pool and Free to spend. */
+export function spreadMonthShare(spreads, monthKey, weightOf = () => 1) {
+  let sum = 0;
+  for (const sp of Array.isArray(spreads) ? spreads : []) {
+    const w = weightOf(sp);
+    const pos = w > 0 ? spreadInMonth(sp, monthKey) : null;
+    if (pos) sum += pos.share * w;
+  }
+  return r2(sum);
+}

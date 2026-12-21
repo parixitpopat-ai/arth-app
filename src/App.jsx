@@ -117,7 +117,7 @@ import { getCardUsage, summariseCardLimits, emiBalanceForCard } from "./domain/c
 import { shouldDebitOnLoanGiven, buildLoanDisbursalTxn } from "./domain/loans/disbursal";
 import { buildLoanGiven } from "./domain/loans/loanGiven";
 import { suggestBillPaymentVendors } from "./domain/bills/billVendorSuggestions";
-import { createSpread, spreadBudgetAdjustment, spreadReasons, spreadSourceWeight } from "./domain/budget/spread";
+import { createSpread, spreadBudgetAdjustment, spreadReasons, spreadSourceWeight, spreadMonthShare } from "./domain/budget/spread";
 import SpreadReasons from "./components/SpreadReasons";
 import ItemAssignBar from "./components/ItemAssignBar";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
@@ -12047,23 +12047,23 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   </div>
                 </div>
 
-                <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
-                  <div>
+                <div style={{ display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10 }}>
+                  <div style={{ minWidth:0 }}>
                     <span style={lbl}>TXN from</span>
-                    <input style={inp} type="date" value={txnDateFrom} onChange={e=>{ setTxnDatePreset("custom"); setTxnDateFrom(e.target.value); }}/>
+                    <input data-testid="txn-date-from" style={{ ...inp,minWidth:0,maxWidth:"100%" }} type="date" value={txnDateFrom} onChange={e=>{ setTxnDatePreset("custom"); setTxnDateFrom(e.target.value); }}/>
                   </div>
-                  <div>
+                  <div style={{ minWidth:0 }}>
                     <span style={lbl}>TXN to</span>
-                    <input style={inp} type="date" value={txnDateTo} onChange={e=>{ setTxnDatePreset("custom"); setTxnDateTo(e.target.value); }}/>
+                    <input data-testid="txn-date-to" style={{ ...inp,minWidth:0,maxWidth:"100%" }} type="date" value={txnDateTo} onChange={e=>{ setTxnDatePreset("custom"); setTxnDateTo(e.target.value); }}/>
                   </div>
                 </div>
 
-                <div style={{ display:"grid",gridTemplateColumns:"1fr 1fr",gap:10 }}>
-                  <div>
+                <div style={{ display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10 }}>
+                  <div style={{ minWidth:0 }}>
                     <span style={lbl}>Amount from</span>
                     <input style={inp} type="text" inputMode="decimal" placeholder={`e.g. ${sym}500`} value={txnAmountFrom||""} onChange={e=>setTxnAmountFrom(cleanMoneyInput(e.target.value))}/>
                   </div>
-                  <div>
+                  <div style={{ minWidth:0 }}>
                     <span style={lbl}>Amount to</span>
                     <input style={inp} type="text" inputMode="decimal" placeholder={`e.g. ${sym}10,000`} value={txnAmountTo||""} onChange={e=>setTxnAmountTo(cleanMoneyInput(e.target.value))}/>
                   </div>
@@ -16861,7 +16861,8 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     // Household-level figure on this page must read this filtered subset, not the raw array.
     const householdCommitments = mandatoryCommitments.filter(isHouseholdScopedCommitment);
     const liveActiveMandatory = householdCommitments.filter(c=>!(c.skippedMonths||[]).includes(viewMonth));
-    const liveDiscretionaryPool = getDiscretionaryPool(liveMonthly, getMandatoryCommitmentsTotal(liveActiveMandatory));
+    // A spread payment already counted in this month (domain/budget/spread.js) is money that is no longer free: it comes off the pool like a commitment.
+    const liveDiscretionaryPool = getDiscretionaryPool(liveMonthly, getMandatoryCommitmentsTotal(liveActiveMandatory) + spreadMonthShare(budgetSpreads, viewMonth));
     const liveDiscretionaryAllocated = getDiscretionaryAllocatedTotal([
       ...people.map(p=>getPersonPlanningAllocation(p, viewMonth)),
       ...groups.map(g=>getGroupPlanningAllocation(g, viewMonth)),
@@ -17133,7 +17134,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   say the same thing once, not twice. */}
               <div style={{ ...card }}>
                 <div style={{ color:T.sub,fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:1,marginBottom:2 }}>Discretionary Pool</div>
-                <div style={{ color:T.sub,fontSize:10,marginBottom:8 }}>Budget − commitments</div>
+                <div style={{ color:T.sub,fontSize:10,marginBottom:8 }}>{spreadMonthShare(budgetSpreads, viewMonth)>0?"Budget − commitments − spread payments":"Budget − commitments"}</div>
                 <div style={{ color:liveDiscretionaryPool<0?T.danger:T.text,fontSize:22,fontWeight:900,marginBottom:10 }}>{sym}{fmt(liveDiscretionaryPool)}</div>
 
                 {people.filter(p=>getPersonModules(p).includes("budget")).map(p=>{

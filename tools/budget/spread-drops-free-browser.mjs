@@ -51,5 +51,10 @@ await p.getByTestId("spread-reasons-toggle").click(); await p.waitForTimeout(300
 const why3 = (await p.getByTestId("spread-reason").allInnerTexts()).join(" | ").replace(/\s+/g, " ");
 rec("F10 tapping it on Budget lists the gym with ₹1,000", /Gym yearly/.test(why3) && /month 1 of 12/.test(why3) && /₹1,000/.test(why3), why3);
 await p.screenshot({ path: process.env.SHOT || "/tmp/budget-spread.png" });
+rec("F11 the Discretionary pool and Free to spend for January are ₹49,000, not ₹50,000", /Budget − commitments − spread payments ₹49,000/.test(await txt(p)) && /Free to spend ₹49,000/.test(await txt(p)), (await txt(p)).match(/DISCRETIONARY POOL.{0,140}/i)?.[0]);
+p = await open("2026-12-20", true);
+await p.getByText(/LEFT IN BUDGET/).first().dispatchEvent("click"); await p.waitForTimeout(900);
+await p.getByText("›", { exact: true }).first().click(); await p.waitForTimeout(700);
+rec("F12 looking at January from December shows the same: ₹1,000 spent, ₹49,000 left, pool ₹49,000", /SPENT · JANUARY ₹1,000 of ₹50,000 · ₹49,000 left/.test(await txt(p)) && /Free to spend ₹49,000/.test(await txt(p)), (await txt(p)).match(/SPENT · JANUARY.{0,90}/)?.[0]);
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 2));
 await b.close(); console.log(`\n${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1);
