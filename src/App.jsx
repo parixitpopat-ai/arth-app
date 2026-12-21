@@ -179,6 +179,8 @@ import { withMembershipPaymentSynced } from "./domain/membership/paymentSync";
 import { getPrepaidCoverage, getPrepaidHistory } from "./domain/bills/prepaidUtilisation";
 import { defaultCategoryForBillerType, findMatchingExpenseForBill } from "./domain/bills/billExpenseMatch";
 import { getPrepaidAlerts, prepaidAlertText, connectionInactiveState } from "./domain/bills/prepaidAlerts";
+import { shortBillName } from "./domain/bills/shortName";
+import { commitmentPaid } from "./domain/budget/commitmentPaid";
 import { canSettleShare } from "./domain/bills/settleShare";
 import { remainingShare } from "./domain/shared/remainingShare";
 import { settlePersonShareOnTransaction } from "./domain/transactions/legacy/applyRepaymentAllocationsAdapter";
@@ -17747,6 +17749,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                 <button onClick={()=>onEdit(c)} style={{ flex:1, minWidth:0, background:"none", border:"none", padding:"6px 0", cursor:"pointer", textAlign:"left", fontFamily:"inherit" }}>
                   <span style={{ display:"block", color:T.text, fontSize:12, fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{cat?.icon?`${cat.icon} `:""}{c.name}</span>
                   <span style={{ display:"block", color:T.sub, fontSize:11, textDecoration:skipped?"line-through":"none" }}>{sym}{fmt(c.amount)} each month{skipped?` · skipped for ${monthShort}`:""}</span>
+                  {(()=>{ const pd=commitmentPaid({ amount:c.amount, spent:spentByCommitment[c.id], skipped }); if(pd.state==="none"||pd.state==="due") return null; return <span data-testid={`commitment-paid-${c.id}`} style={{ display:"block", color:pd.state==="paid"?T.success:T.warn, fontSize:10.5, fontWeight:700, marginTop:1 }}>{pd.state==="paid"?`✓ Paid for ${monthShort}`:`${sym}${fmt(pd.spent)} of ${sym}${fmt(c.amount)} paid for ${monthShort}`}</span>; })()}
                 </button>
                 <button data-testid={`commitment-skip-${c.id}`} onClick={()=>skipped?setSkip(c,false):skipFor(c)} style={{ background:"none", border:"none", color:T.accent, fontSize:12, fontWeight:700, cursor:"pointer", minHeight:44, padding:"0 4px", fontFamily:"inherit", flexShrink:0 }}>{skipped?"Undo skip":`Skip ${monthShort}`}</button>
               </div>
@@ -18241,7 +18244,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           id: `bill-${b.id}`,
           kind: badge.kind,
           sortDate: b.dueDate || "9999-99-99",
-          name: connName,
+          name: shortBillName(connName),
           period: getBillPeriodLabel(b),
           categoryText,
           amount: badge.balance.remaining,
