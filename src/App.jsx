@@ -11245,14 +11245,14 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   <span style={{ color:T.text,fontSize:20,fontWeight:900,fontVariantNumeric:"tabular-nums" }}>Spent {sym}{fmt(homeMonthSpend)}</span>
                   <span style={{ color:T.sub,fontSize:14,fontWeight:600 }}>of {sym}{fmt(homeMonthBudget)}</span>
                 </div>
-                <SpreadReasons reasons={[...spreadReasons(budgetSpreads, homeMonthKey, todayStr()), ...placementReasons(txns, homeMonthKey, householdAttr, planSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
+                <SpreadReasons month={homeTodayDate.toLocaleString("en-IN",{month:"long"})} reasons={[...spreadReasons(budgetSpreads, homeMonthKey, todayStr()), ...placementReasons(txns, homeMonthKey, householdAttr, planSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                 <div role="img" aria-label={`Spent ${sym}${fmt(homeMonthSpend)} of ${sym}${fmt(homeMonthBudget)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6,margin:"12px 0 4px" }}>
                   <div style={{ height:"100%",width:pct(homeMonthSpend),background:fill,borderRadius:6 }}/>
                   {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}
                 </div>
                 <div style={{ display:"flex",justifyContent:"space-between",color:T.sub,fontSize:11,fontVariantNumeric:"tabular-nums" }}><span>{sym}0</span><span>{sym}{fmt(homeMonthBudget)}</span></div>
                 {expected!=null&&<div style={{ color:T.sub,fontSize:12,marginTop:6 }}>Expected by today <span style={{ color:T.text,fontWeight:800 }}>{sym}{fmt(expected)}</span></div>}
-                <div style={{ color:T.sub,fontSize:12,marginTop:6 }}>~{sym}{fmt(homeBudgetLeft.perDay)}/day · available until {new Date(homeTodayDate.getFullYear(),homeTodayDate.getMonth()+1,0).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</div>
+                <div data-testid="home-per-day" style={{ color:T.sub,fontSize:12,marginTop:6 }}>{homeBudgetLeft.state==="over"?`Nothing left to spend · ${homeBudgetLeft.daysLeft} ${homeBudgetLeft.daysLeft===1?"day":"days"} to go · until `:`~${sym}${fmt(homeBudgetLeft.perDay)}/day · available until `}{new Date(homeTodayDate.getFullYear(),homeTodayDate.getMonth()+1,0).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</div>
               </>
             );
           })()}
@@ -17044,13 +17044,13 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       <div style={{ color:T.sub,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:1 }}>Spent · {monthName}</div>
                       <div style={{ ...MONEY.hero,color:T.text,margin:"4px 0 2px",fontVariantNumeric:"tabular-nums" }}>{sym}{fmt(dashSpend)}</div>
                       <div style={{ color:dashRemaining>=0?T.sub:T.danger,fontSize:14,fontWeight:600,marginBottom:10 }}>of {sym}{fmt(dashMonthly)} · {dashRemaining>=0?`${sym}${fmt(dashRemaining)} left`:`${sym}${fmt(Math.abs(dashRemaining))} over`} · {dashLeftDays} day{dashLeftDays===1?"":"s"}</div>
-                      <div style={{ marginBottom:10 }}><SpreadReasons reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr()), ...placementReasons(txns, viewMonth, dashHouseholdAttr, dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
+                      <div style={{ marginBottom:10 }}><SpreadReasons month={monthName} reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr()), ...placementReasons(txns, viewMonth, dashHouseholdAttr, dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
                       <div role="img" aria-label={`Spent ${sym}${fmt(dashSpend)} of ${sym}${fmt(dashMonthly)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6 }}>
                         <div style={{ height:"100%",width:pct(dashSpend),background:fill,borderRadius:6 }}/>
                         {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}
                       </div>
                       <div style={{ display:"flex",justifyContent:"space-between",color:T.sub,fontSize:11,marginTop:4,fontVariantNumeric:"tabular-nums" }}><span>{sym}0</span><span>{sym}{fmt(dashMonthly)}</span></div>
-                      <div style={{ color:T.sub,fontSize:12,marginTop:8 }}>{expected!=null?<>Expected by today <span style={{ color:T.text,fontWeight:800 }}>{sym}{fmt(expected)}</span> · </>:null}{dashSafePerDay===null?"—":`about ${sym}${fmt(dashSafePerDay)} a day`}</div>
+                      <div style={{ color:T.sub,fontSize:12,marginTop:8 }}>{expected!=null?<>Expected by today <span style={{ color:T.text,fontWeight:800 }}>{sym}{fmt(expected)}</span> · </>:null}{dashSafePerDay===null?"—":dashBudgetLeft.state==="over"?`nothing left for the next ${dashLeftDays} ${dashLeftDays===1?"day":"days"}`:`about ${sym}${fmt(dashSafePerDay)} a day`}</div>
                     </div>
                     {catRows.length>0&&(
                       <div style={{ ...card }}>
@@ -17194,7 +17194,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       {personDraftInvalid&&(
                         <div style={{ color:T.warn,fontSize:10.5,fontWeight:700,marginTop:4,textAlign:"right" }}>Limits now add up to {sym}{fmt(personDraftInvalid.overBy)} more than what is left. Saved anyway: limits are a guide.</div>
                       )}
-                      <SpreadReasons reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight), ...placementReasons(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
+                      <SpreadReasons month={new Date(`${viewMonth}-01T00:00:00`).toLocaleString("en-IN",{month:"long"})} reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight), ...placementReasons(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                       {personMonthBudget>0&&(
                         <div style={{ color:personIsOver?T.danger:T.sub,fontSize:10.5,marginTop:2 }}>{sym}{fmt(personMonthSpend)} spent · {personIsOver?`${sym}${fmt(personMonthSpend-personMonthBudget)} over`:`${sym}${fmt(personMonthBudget-personMonthSpend)} left`}</div>
                       )}

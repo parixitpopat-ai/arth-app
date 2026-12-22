@@ -2,13 +2,13 @@ import { useState } from "react";
 
 // "Why is it not the full budget?" under the Home budget figure: one tap lists every spread payment counted in this month
 // (domain/budget/spread.js spreadReasons). Hidden when no spread touches the month.
-export default function SpreadReasons({ reasons, T, sym, fmt, shortDate }) {
+export default function SpreadReasons({ reasons, T, sym, fmt, shortDate, month }) {
   const [open, setOpen] = useState(false);
   if (!reasons || reasons.length === 0) return null;
   const net = reasons.reduce((s, r) => s + r.share - r.movedOut, 0);
   const n = reasons.length;
   const allSpreads = reasons.every(r => !r.text);
-  const noun = allSpreads ? `spread ${n === 1 ? "payment" : "payments"}` : `${n === 1 ? "payment" : "payments"} counted by date`;
+  const noun = allSpreads ? `spread ${n === 1 ? "payment" : "payments"}` : `${n === 1 ? "payment" : "payments"} counted in ${month || "this month"}`;
   const title = net > 0 ? `Includes ${sym}${fmt(net)} from ${n} ${noun}`
     : net < 0 ? `${sym}${fmt(-net)} paid this month is counted in other months`
     : `${n} ${noun} this month`;

@@ -55,7 +55,7 @@ const txnsOf = p => p.evaluate(() => JSON.parse(localStorage.getItem("arth_txns"
   await ctx.close();
   const m = await open("2027-03-20", [t]);
   const h2 = await body(m.p);
-  rec("B4 in March Home shows ₹20,000 left, spent ₹30,000, and says why", /LEFT IN BUDGET · MARCH ₹20,000/.test(h2) && /Spent ₹30,000/.test(h2) && /Includes ₹30,000 from 1 payment counted by date/.test(h2), h2.match(/LEFT IN BUDGET.{0,160}/)?.[0]);
+  rec("B4 in March Home shows ₹20,000 left, spent ₹30,000, and says why", /LEFT IN BUDGET · MARCH ₹20,000/.test(h2) && /Spent ₹30,000/.test(h2) && /Includes ₹30,000 from 1 payment counted in March/.test(h2), h2.match(/LEFT IN BUDGET.{0,160}/)?.[0]);
   await m.p.getByTestId("spread-reasons-toggle").click(); await m.p.waitForTimeout(300);
   rec("B5 tapping it says what: IndiGo, paid 21-Dec-2026, travel 14-Mar-2027", /IndiGo: paid 21-Dec-2026, travel 14-Mar-2027/.test(await body(m.p)), (await body(m.p)).match(/IndiGo: paid.{0,60}/)?.[0]);
   await m.ctx.close(); }
