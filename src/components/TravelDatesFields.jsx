@@ -86,8 +86,9 @@ export default function TravelDatesFields({ mode, travel, stay, onTravel, onStay
       {moves && (
         <div data-testid="travel-preview" style={{ background: T.accent + "12", border: `1px solid ${T.accent}44`, borderRadius: 10, padding: "9px 12px" }}>
           <div style={{ color: T.sub, fontSize: 11, marginBottom: 4 }}>Counts in your budget{mode === "stay" && shares.length > 1 ? ", by night" : ""}</div>
-          <div style={{ display: "flex", justifyContent: "space-between", color: T.sub, fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}><span>{monthName(paidMk, paidMk)} (paid)</span><b>{sym}0</b></div>
+          {!shares.some(x => x.monthKey === paidMk) && <div style={{ display: "flex", justifyContent: "space-between", color: T.sub, fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}><span>{monthName(paidMk, paidMk)} (paid)</span><b>{sym}0</b></div>}
           {shares.map(s => <div key={s.monthKey} style={{ display: "flex", justifyContent: "space-between", color: T.text, fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}><span>{monthName(s.monthKey, paidMk)}</span><b style={{ color: T.accent }}>{sym}{fmt(s.share)}</b></div>)}
+          {bal > 0 && shares.some(x => x.monthKey === paidMk) && <div data-testid="preview-same-month" style={{ color: T.sub, fontSize: 11.5, marginTop: 2 }}>{sym}{fmt(Number(amount) || 0)} paid now + {sym}{fmt(bal)} later, all counted in {monthName(paidMk, paidMk)}.</div>}
           <div style={{ color: T.sub, fontSize: 11, marginTop: 6 }}>Cash leaves your bank when you pay. Only the budget view moves.</div>
         </div>
       )}

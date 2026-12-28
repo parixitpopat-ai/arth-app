@@ -6000,7 +6000,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
             return sum + Math.max(0,rowAmt);
           },0);
           if(allocTotal > (tpPlan ? tpPlan.myPart : amt)+0.01){
-            setRefDupWarning("Allocated total cannot exceed the total expense amount.");
+            setRefDupWarning(parseFloat(balanceAmt)>0 ? `The people and groups add up to more than ${sym}${fmt(amt)}, the part you pay now. Split only this payment. The balance gets its own split when you record it.` : "Allocated total cannot exceed the total expense amount.");
             return;
           }
         }

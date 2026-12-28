@@ -12,7 +12,7 @@ async function open(today, txns = []) {
   await ctx.clock.setFixedTime(new Date(today + "T12:00:00+05:30"));
   await ctx.addInitScript(([tx]) => { if (localStorage.getItem("__i")) return; localStorage.setItem("__i", "1"); const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     set("arth_accounts", [{ id: "bank1", name: "Test Savings", type: "bank", openingBalance: 500000, openingBalanceDate: "2025-01-01", last4: "9001" }]);
-    set("arth_people", [{ id: "me", name: "Me", isMe: true }]); set("arth_txns", tx); set("arth_bills", []); localStorage.setItem("arth_master_user_setup_complete", "true"); }, [txns]);
+    set("arth_people", [{ id: "me", name: "Me", isMe: true }, { id: "nid", name: "Nidhi" }]); set("arth_txns", tx); set("arth_bills", []); localStorage.setItem("arth_master_user_setup_complete", "true"); }, [txns]);
   const p = await ctx.newPage(); p.on("pageerror", e => errors.push(String(e)));
   await p.goto(APP); await p.waitForTimeout(1300);
   for (let i = 0; i < 2; i++) if (await p.getByRole("button", { name: "1", exact: true }).count()) { for (let k = 0; k < 4; k++) { await p.getByRole("button", { name: "1", exact: true }).click(); await p.waitForTimeout(100); } await p.waitForTimeout(700); }
@@ -88,6 +88,41 @@ let saved;
   const h2 = await body(c.p);
   rec("D2 cancelling the balance removes it: the expense keeps what was paid, Money required ₹0, March counts ₹3,000", orig && !orig.balanceDue && /MONEY REQUIRED ₹0/.test(h2) && /Spent ₹3,000/.test(h2), { bal: orig && orig.balanceDue, mr: h2.match(/MONEY REQUIRED.{0,30}/)?.[0], spent: h2.match(/Spent ₹[\d,]+/)?.[0] });
   await c.ctx.close(); }
+
+// E: a stay in the month it is paid reads as one December line, not "December (paid) ₹0" and "December ₹10,276"
+{ const { ctx, p } = await open("2026-12-25");
+  await p.getByText("+", { exact: true }).first().click(); await p.waitForTimeout(700);
+  await p.getByPlaceholder("0", { exact: true }).fill("3082");
+  await p.getByPlaceholder("e.g. Petrol, Swiggy, Netflix").fill("Oyo Room");
+  await p.getByText(/More options/).first().click(); await p.waitForTimeout(900);
+  await p.getByRole("button", { name: /None/ }).first().click(); await p.waitForTimeout(500);
+  await p.getByText("✈️ Travel").last().click(); await p.getByRole("button", { name: "Done" }).click(); await p.waitForTimeout(500);
+  await p.getByRole("button", { name: "Hotels", exact: true }).click(); await p.waitForTimeout(300);
+  await p.getByTestId("stay-in").fill("2026-12-25"); await p.getByTestId("stay-out").fill("2026-12-26"); await p.waitForTimeout(200);
+  await p.getByTestId("two-parts-open").click(); await p.getByTestId("balance-amount").fill("7194"); await p.waitForTimeout(300);
+  const prev = (await p.getByTestId("travel-preview").innerText()).replace(/\s+/g, " ");
+  rec("E1 one December line: ₹10,276, with '₹3,082 paid now + ₹7,194 later, all counted in December'", !/\(paid\)/.test(prev) && /December ₹10,276/.test(prev) && /₹3,082 paid now \+ ₹7,194 later, all counted in December/.test(prev), prev);
+  await ctx.close(); }
+
+// F: people split with a balance: the split is for what is paid now, and the warning says so
+{ const { ctx, p } = await open("2026-12-25");
+  await p.getByText("+", { exact: true }).first().click(); await p.waitForTimeout(700);
+  await p.getByPlaceholder("0", { exact: true }).fill("3082");
+  await p.getByPlaceholder("e.g. Petrol, Swiggy, Netflix").fill("Oyo Room");
+  await p.getByText(/More options/).first().click(); await p.waitForTimeout(900);
+  await p.getByRole("button", { name: /None/ }).first().click(); await p.waitForTimeout(500);
+  await p.getByText("✈️ Travel").last().click(); await p.getByRole("button", { name: "Done" }).click(); await p.waitForTimeout(500);
+  await p.getByRole("button", { name: "Hotels", exact: true }).click(); await p.waitForTimeout(300);
+  await p.getByTestId("stay-in").fill("2026-12-25"); await p.getByTestId("stay-out").fill("2026-12-26"); await p.waitForTimeout(200);
+  await p.getByTestId("two-parts-open").click(); await p.getByTestId("balance-amount").fill("7194"); await p.waitForTimeout(200);
+  await p.getByText("+ Add person or group").click(); await p.getByPlaceholder("Search person or group...").fill("Nidhi"); await p.waitForTimeout(300);
+  await p.getByRole("button", { name: /Nidhi/ }).first().click(); await p.waitForTimeout(400);
+  await p.locator('button[title="Collect"]').first().click(); await p.waitForTimeout(200);
+  await p.getByTestId("alloc-amount").fill("10276"); await p.waitForTimeout(200);
+  await p.getByRole("button", { name: /^Add ✓/ }).click(); await p.waitForTimeout(600);
+  const t = await body(p);
+  rec("F1 a split of ₹10,276 on a ₹3,082 payment is refused with words about the balance", /add up to more than ₹3,082, the part you pay now\. Split only this payment\. The balance gets its own split when you record it/.test(t), t.match(/The people and groups.{0,160}/)?.[0]);
+  await ctx.close(); }
 
 rec("Z1 no page errors", errors.length === 0, errors.slice(0, 3));
 await b.close(); console.log(`\n${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1);
