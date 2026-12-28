@@ -27,6 +27,7 @@ export const SOURCE_TYPE_LABEL = {
   debt: "Loan",
   membership: "Membership",
   insurancePolicy: "Insurance",
+  expectedBalance: "Balance due",
 };
 
 export const SOURCE_TYPE_DISPLAY_STATUS = {
@@ -37,6 +38,7 @@ export const SOURCE_TYPE_DISPLAY_STATUS = {
   debt: "scheduled",
   membership: "expected",
   insurancePolicy: "scheduled",
+  expectedBalance: "due",
 };
 
 export function getSourceTypeLabel(sourceType) {

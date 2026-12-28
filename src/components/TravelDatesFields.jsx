@@ -1,4 +1,5 @@
-import { placementShares, stayNights } from "../domain/budget/datedPlacement";
+import { useState } from "react";
+import { placementShares, stayNights, travelLegs } from "../domain/budget/datedPlacement";
 
 // Travel dates for a flight, train or bus (one way, round trip, multi-city) and check-in / check-out for a hotel, on the expense form.
 // The budget counts the expense in the month it is used, not the month it is paid; the preview below the dates says exactly how.
@@ -9,7 +10,8 @@ const monthName = (mk, paidMk) => {
   return paidMk && mk.slice(0, 4) !== paidMk.slice(0, 4) ? `${n} ${y}` : n;
 };
 
-export default function TravelDatesFields({ mode, travel, stay, onTravel, onStay, txnDate, amount, T, inp, lbl, sym, fmt }) {
+export default function TravelDatesFields({ mode, travel, stay, onTravel, onStay, txnDate, amount, balance, balanceDate, onBalance, onBalanceDate, T, inp, lbl, sym, fmt }) {
+  const [twoParts, setTwoParts] = useState(Boolean(balance));
   const paidMk = String(txnDate || "").slice(0, 7);
   const kind = (travel && travel.kind) || "oneway";
   const dates = (travel && travel.dates) || [];
@@ -19,10 +21,13 @@ export default function TravelDatesFields({ mode, travel, stay, onTravel, onStay
   const dateInp = { ...inp, minWidth: 0, maxWidth: "100%" };
   const grid = { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 10 };
   const fake = mode === "stay" ? { type: "expense", date: txnDate, stay } : { type: "expense", date: txnDate, travel: { kind, dates } };
-  const shares = placementShares(fake, Number(amount) || 0);
+  const bal = twoParts ? Math.max(0, parseFloat(balance) || 0) : 0;
+  const total = (Number(amount) || 0) + bal;
+  const shares = placementShares(fake, total);
   const nights = mode === "stay" ? stayNights(stay && stay.checkIn, stay && stay.checkOut) : 0;
+  const firstDate = mode === "stay" ? (nights > 0 ? stay.checkIn : "") : (travelLegs({ dates })[0] || "");
   const badStay = mode === "stay" && stay && stay.checkIn && stay.checkOut && !nights;
-  const moves = shares && !(shares.length === 1 && shares[0].monthKey === paidMk);
+  const moves = shares && (bal > 0 || !(shares.length === 1 && shares[0].monthKey === paidMk));
   const has = mode === "stay" ? Boolean(stay && (stay.checkIn || stay.checkOut)) : dates.some(Boolean);
   return (
     <div data-testid="travel-dates" style={{ background: T.card, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -58,8 +63,26 @@ export default function TravelDatesFields({ mode, travel, stay, onTravel, onStay
           <div style={{ minWidth: 0 }}><span style={lbl}>Check-out</span><input data-testid="stay-out" style={dateInp} type="date" min={(stay && stay.checkIn) || undefined} value={(stay && stay.checkOut) || ""} onChange={e => onStay({ checkIn: (stay && stay.checkIn) || "", checkOut: e.target.value })} /></div>
         </div>
       )}
-      {mode === "stay" && nights > 0 && <div data-testid="stay-nights" style={{ color: T.sub, fontSize: 12 }}>{nights} night{nights === 1 ? "" : "s"}{Number(amount) > 0 ? ` · ${sym}${fmt(Math.round((Number(amount) / nights) * 100) / 100)} a night` : ""}</div>}
+      {mode === "stay" && nights > 0 && <div data-testid="stay-nights" style={{ color: T.sub, fontSize: 12 }}>{nights} night{nights === 1 ? "" : "s"}{total > 0 ? ` · ${sym}${fmt(Math.round((total / nights) * 100) / 100)} a night` : ""}</div>}
       {badStay && <div data-testid="stay-bad" style={{ color: T.warn, fontSize: 11.5 }}>Check-out must be after check-in, so the stay is not saved.</div>}
+      {firstDate && onBalance && (
+        <div data-testid="two-parts" style={{ borderTop: `1px solid ${T.border}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+          {!twoParts ? (
+            <button type="button" data-testid="two-parts-open" onClick={() => { setTwoParts(true); onBalanceDate(balanceDate || firstDate); }} style={{ background: "none", border: "none", color: T.accent, textAlign: "left", cursor: "pointer", fontSize: 12.5, fontWeight: 700, padding: 0, fontFamily: "Inter,sans-serif" }}>+ Paying in two parts? (advance now, balance later)</button>
+          ) : (
+            <>
+              <div style={{ color: T.text, fontSize: 12.5, fontWeight: 800 }}>Paying in two parts</div>
+              <div style={{ color: T.sub, fontSize: 11.5 }}>The amount above is what you pay now. Enter the part you will pay later.</div>
+              <div style={grid}>
+                <div style={{ minWidth: 0 }}><span style={lbl}>Balance to pay later</span><input data-testid="balance-amount" style={{ ...inp, minWidth: 0, maxWidth: "100%" }} type="number" inputMode="decimal" min="0" placeholder="0" value={balance || ""} onChange={e => onBalance(e.target.value)} /></div>
+                <div style={{ minWidth: 0 }}><span style={lbl}>Due on</span><input data-testid="balance-date" style={dateInp} type="date" value={balanceDate || firstDate} onChange={e => onBalanceDate(e.target.value)} /></div>
+              </div>
+              {bal > 0 && <div data-testid="balance-total" style={{ color: T.sub, fontSize: 12 }}>Total price {sym}{fmt(total)}: {sym}{fmt(Number(amount) || 0)} now + {sym}{fmt(bal)} on {balanceDate || firstDate}</div>}
+              <button type="button" data-testid="two-parts-close" onClick={() => { setTwoParts(false); onBalance(""); onBalanceDate(""); }} style={{ background: "none", border: "none", color: T.sub, textAlign: "left", cursor: "pointer", fontSize: 11.5, padding: 0, fontFamily: "Inter,sans-serif" }}>Not in two parts</button>
+            </>
+          )}
+        </div>
+      )}
       {moves && (
         <div data-testid="travel-preview" style={{ background: T.accent + "12", border: `1px solid ${T.accent}44`, borderRadius: 10, padding: "9px 12px" }}>
           <div style={{ color: T.sub, fontSize: 11, marginBottom: 4 }}>Counts in your budget{mode === "stay" && shares.length > 1 ? ", by night" : ""}</div>

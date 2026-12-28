@@ -38,16 +38,16 @@ export function placementShares(txn, amount) {
 }
 
 const ownMonth = t => String((t && t.date) || "").slice(0, 7);
-const noMove = (t, shares) => !shares || (shares.length === 1 && shares[0].monthKey === ownMonth(t));
+const noMove = (t, shares, extra = 0) => !shares || (extra <= 0 && shares.length === 1 && shares[0].monthKey === ownMonth(t));
 
 /** What to ADD to a month's spent: this month's share of every dated entry, minus the amount that was counted in the month it was paid. */
-export function placementAdjustment(txns, monthKey, attributedOf, skipIds = new Set()) {
+export function placementAdjustment(txns, monthKey, attributedOf, skipIds = new Set(), fullOf = attributedOf) {
   let adj = 0;
   for (const t of txns || []) {
     if (!t || (!t.travel && !t.stay) || skipIds.has(String(t.id))) continue;
-    const amt = r2(attributedOf(t));
-    const shares = placementShares(t, amt);
-    if (noMove(t, shares)) continue;
+    const amt = r2(attributedOf(t)), full = r2(fullOf(t));
+    const shares = placementShares(t, full);
+    if (noMove(t, shares, full - amt)) continue;
     const here = shares.find(s => s.monthKey === monthKey);
     if (here) adj += here.share;
     if (ownMonth(t) === monthKey) adj -= amt;
@@ -56,12 +56,13 @@ export function placementAdjustment(txns, monthKey, attributedOf, skipIds = new 
 }
 
 /** What dated entries already take out of a month's plan (the Discretionary pool): the month's shares only. */
-export function placementMonthShare(txns, monthKey, attributedOf, skipIds = new Set()) {
+export function placementMonthShare(txns, monthKey, attributedOf, skipIds = new Set(), fullOf = attributedOf) {
   let sum = 0;
   for (const t of txns || []) {
     if (!t || (!t.travel && !t.stay) || skipIds.has(String(t.id))) continue;
-    const shares = placementShares(t, r2(attributedOf(t)));
-    if (noMove(t, shares)) continue;
+    const amt = r2(attributedOf(t)), full = r2(fullOf(t));
+    const shares = placementShares(t, full);
+    if (noMove(t, shares, full - amt)) continue;
     const here = shares.find(s => s.monthKey === monthKey);
     if (here) sum += here.share;
   }
@@ -69,13 +70,13 @@ export function placementMonthShare(txns, monthKey, attributedOf, skipIds = new 
 }
 
 /** One line per dated entry that changes this month, in the shape the spread list uses, plus `text` to read. `fmt` formats a date for the text. */
-export function placementReasons(txns, monthKey, attributedOf, skipIds = new Set(), fmt = d => d) {
+export function placementReasons(txns, monthKey, attributedOf, skipIds = new Set(), fmt = d => d, fullOf = attributedOf) {
   const out = [];
   for (const t of txns || []) {
     if (!t || (!t.travel && !t.stay) || skipIds.has(String(t.id))) continue;
-    const amt = r2(attributedOf(t));
-    const shares = placementShares(t, amt);
-    if (noMove(t, shares)) continue;
+    const amt = r2(attributedOf(t)), full = r2(fullOf(t));
+    const shares = placementShares(t, full);
+    if (noMove(t, shares, full - amt)) continue;
     const here = shares.find(s => s.monthKey === monthKey);
     const movedOut = ownMonth(t) === monthKey ? amt : 0;
     if (!here && !movedOut) continue;
@@ -84,7 +85,9 @@ export function placementReasons(txns, monthKey, attributedOf, skipIds = new Set
     const text = movedOut
       ? `${label}: paid ${fmt(t.date)}, counted in ${shares.map(s => s.monthKey).join(" and ")} instead`
       : legs.length ? `${label}: paid ${fmt(t.date)}, travel ${fmt(legs[0])}` : `${label}: paid ${fmt(t.date)}, stay ${fmt(t.stay.checkIn)} to ${fmt(t.stay.checkOut)}`;
-    out.push({ id: `dated:${t.id}`, label, share: here ? here.share : 0, index: null, of: null, amount: amt, cashDate: t.date || null, movedOut, text });
+    const still = r2(full - amt);
+    const note = still > 0 ? `, ₹${still.toLocaleString("en-IN")} still to pay` : "";
+    out.push({ id: `dated:${t.id}`, label, share: here ? here.share : 0, index: null, of: null, amount: full, cashDate: t.date || null, movedOut, text: text + note });
   }
   return out;
 }

@@ -123,6 +123,7 @@ import ItemAssignBar from "./components/ItemAssignBar";
 import TravelDatesFields from "./components/TravelDatesFields";
 import { travelFieldKind } from "./domain/budget/travelFieldKind";
 import { stayNights, travelLegs, placementAdjustment, placementMonthShare, placementReasons } from "./domain/budget/datedPlacement";
+import { openBalance, fullCost, balanceEvents } from "./domain/budget/balanceDue";
 import { isPendingSync, offlineStripText, offlineSavedText } from "./domain/payments/syncState";
 import { allocateCcPaymentToEmiInstallments, mergeEmiSettlementInto } from "./domain/cards/emiSettlement";
 import { projectLoansToDebtServiceEvents } from "./domain/debt/futureMoney";
@@ -4514,10 +4515,13 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const [amountTyped, setAmountTyped] = useState(isEditing);   // false until the user types a total themselves
     const learnQueueRef = useRef([]);   // item-catalogue writes deferred until this transaction is saved
     const [eduFeeOpen, setEduFeeOpen] = useState(false);   // ET4: with several lines the School Fees card collapses to its range summary
-    const [eventLinkId, setEventLinkId] = useState(isEditing ? (sourceTxn.eventId||"") : "");
+    const [eventLinkId, setEventLinkId] = useState(isEditing ? (sourceTxn.eventId||"") : (safePrefill.extra?.eventId||""));
     // When a flight / train / bus or a hotel is used (domain/budget/datedPlacement.js): the budget counts it then, not when it was paid.
-    const [travelPlan, setTravelPlan] = useState(isEditing ? (sourceTxn.travel||null) : null);
-    const [stayPlan, setStayPlan] = useState(isEditing ? (sourceTxn.stay||null) : null);
+    const [travelPlan, setTravelPlan] = useState(isEditing ? (sourceTxn.travel||null) : (safePrefill.extra?.travel||null));
+    const [stayPlan, setStayPlan] = useState(isEditing ? (sourceTxn.stay||null) : (safePrefill.extra?.stay||null));
+    // The part still to pay later (domain/budget/balanceDue.js): saved on this expense; Money required shows it until it is recorded.
+    const [balanceAmt, setBalanceAmt] = useState(isEditing && sourceTxn?.balanceDue?.amount ? String(sourceTxn.balanceDue.amount) : "");
+    const [balanceDate, setBalanceDate] = useState(isEditing && sourceTxn?.balanceDue?.dueDate ? sourceTxn.balanceDue.dueDate : "");
     // Tagged to a trip: its dates fill the travel / stay dates when they are still empty (the person can change them).
     useEffect(()=>{
       if(!eventLinkId) return;
@@ -5749,6 +5753,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         eventId:eventLinkId||undefined,
         travel:(txnType==="expense" && travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) })==="travel" && travelLegs(travelPlan).length>0) ? { kind:travelPlan.kind||"oneway", dates:travelLegs(travelPlan) } : undefined,
         stay:(txnType==="expense" && travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) })==="stay" && stayNights(stayPlan?.checkIn, stayPlan?.checkOut)>0) ? { checkIn:stayPlan.checkIn, checkOut:stayPlan.checkOut } : undefined,
+        balanceDue:(txnType==="expense" && parseFloat(balanceAmt)>0 && (stayNights(stayPlan?.checkIn, stayPlan?.checkOut)>0 || travelLegs(travelPlan).length>0)) ? { amount:parseFloat(balanceAmt), dueDate:balanceDate || (stayNights(stayPlan?.checkIn, stayPlan?.checkOut)>0 ? stayPlan.checkIn : travelLegs(travelPlan)[0]) } : undefined,
         discount:discount?parseFloat(discount):undefined,
         guestPerson:guestPersonName.trim()||undefined,
         guestPersonAmount:guestPersonAmount?parseFloat(guestPersonAmount):undefined,
@@ -8224,9 +8229,14 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
               </div>
             )}
 
+            {!isEditing&&safePrefill.extra?.balanceOfTxnId&&(()=>{ const orig=txns.find(x=>String(x.id)===String(safePrefill.extra.balanceOfTxnId)); return orig ? (
+              <div data-testid="balance-banner" style={{ background:T.accent+"14",borderRadius:12,padding:"10px 12px",marginBottom:8,display:"flex",flexDirection:"column",gap:6 }}>
+                <span style={{ color:T.text,fontSize:12.5,fontWeight:700 }}>Recording the balance of {orig.merchant||orig.desc} ({sym}{fmt(openBalance(orig, txns))} expected). Change the amount if the price moved.</span>
+                <button data-testid="balance-cancel" onClick={()=>askConfirm(`Cancel the ${sym}${fmt(openBalance(orig, txns))} balance of ${orig.merchant||orig.desc}? The expense you already paid stays; it will count only what you paid.`,()=>{ setTxns(prev=>prev.map(x=>String(x.id)===String(orig.id)?{ ...x, balanceDue:undefined }:x)); closeModal(); })} style={{ alignSelf:"flex-start",background:"none",border:`1px solid ${T.border}`,borderRadius:20,padding:"5px 12px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:T.sub,fontFamily:"Inter,sans-serif" }}>Cancel this balance</button>
+              </div>) : null; })()}
             {txnType==="expense"&&(()=>{
               const fieldKind = travelFieldKind({ catNames:catIds.map(id=>cats.find(c=>c.id===id)?.name), subNames:subIds.map(id=>cats.flatMap(c=>c.subs||[]).find(x=>x.id===id)?.name) });
-              return fieldKind ? <div style={{ marginBottom:8 }}><TravelDatesFields mode={fieldKind} travel={travelPlan} stay={stayPlan} onTravel={setTravelPlan} onStay={setStayPlan} txnDate={date} amount={amt} T={T} inp={inp} lbl={lbl} sym={sym} fmt={fmt}/></div> : null;
+              return fieldKind ? <div style={{ marginBottom:8 }}><TravelDatesFields mode={fieldKind} travel={travelPlan} stay={stayPlan} onTravel={setTravelPlan} onStay={setStayPlan} txnDate={date} amount={amt} balance={balanceAmt} balanceDate={balanceDate} onBalance={setBalanceAmt} onBalanceDate={setBalanceDate} T={T} inp={inp} lbl={lbl} sym={sym} fmt={fmt}/></div> : null;
             })()}
             {/* LINK TO — T3.1 Part B2: Section R row (one row per filled slot, fixed order:
                 biller slot / Trip / Vehicle) + the real per-type LinkPicker experience,
@@ -10961,7 +10971,17 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     debtServiceEvents,
     getMembershipFutureMoneyEvents(billerAccounts, memberships, getCurrentPeriod, membershipRelationships),
     getInsuranceFutureMoneyEvents(insurancePolicies),
+    balanceEvents(txns),
   ]);
+  // The balance of a two-part payment (domain/budget/balanceDue.js): opens the Add form to record it, with the stay / travel dates already on it.
+  const recordBalance = (sourceId) => {
+    const orig = txns.find(x=>String(x.id)===String(sourceId));
+    if(!orig) return;
+    setEditTxn(null); setRefundSourceTxn(null); setDefaultAddType("expense");
+    setAddPrefill({ amount:openBalance(orig, txns), who:orig.merchant||orig.desc||"", catIds:orig.catIds||(orig.catId?[orig.catId]:[]), subIds:orig.subIds||(orig.subId?[orig.subId]:[]), accId:orig.accId, date:todayStr(),
+      extra:{ balanceOfTxnId:orig.id, ...(orig.stay?{ stay:orig.stay }:{}), ...(orig.travel?{ travel:orig.travel }:{}), ...(orig.eventId?{ eventId:orig.eventId }:{}) } });
+    setShowAdd(true);
+  };
 
   // Plan Ahead (PA6) — next-month readiness for any month. Composition only: the same Future Money events
   // Outlook uses, the Mandatory Commitments, and that month's budget; the arithmetic is in domain/budget/readiness.js.
@@ -11088,7 +11108,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     // Dated entries (flights, trains, buses, hotels): counted in the month they are used (domain/budget/datedPlacement.js).
     const householdAttr = t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns });
     const planSkip = new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4)));
-    const homeMonthSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: homeThisMonthTxns, allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, homeMonthKey, todayStr()) + placementAdjustment(txns, homeMonthKey, householdAttr, planSkip));
+    const homeMonthSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: homeThisMonthTxns, allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, homeMonthKey, todayStr()) + placementAdjustment(txns, homeMonthKey, householdAttr, planSkip, t=>fullCost(householdAttr(t), t, txns)));
     const homeMonthBudget = getEffectiveMonthlyBudget({ annualBudget, monthOverrides, monthKey:homeMonthKey, carryForwardEnabled:budgetCarryForward, transactions:txns }).effective;
     const homeBudgetLeft = getBudgetLeft({ budget:homeMonthBudget, spent:homeMonthSpend, today:homeTodayDate, monthKey:homeMonthKey });
     const homeSafeToSpend = homeBudgetLeft.remaining;
@@ -11245,7 +11265,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   <span style={{ color:T.text,fontSize:20,fontWeight:900,fontVariantNumeric:"tabular-nums" }}>Spent {sym}{fmt(homeMonthSpend)}</span>
                   <span style={{ color:T.sub,fontSize:14,fontWeight:600 }}>of {sym}{fmt(homeMonthBudget)}</span>
                 </div>
-                <SpreadReasons month={homeTodayDate.toLocaleString("en-IN",{month:"long"})} reasons={[...spreadReasons(budgetSpreads, homeMonthKey, todayStr()), ...placementReasons(txns, homeMonthKey, householdAttr, planSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
+                <SpreadReasons month={homeTodayDate.toLocaleString("en-IN",{month:"long"})} reasons={[...spreadReasons(budgetSpreads, homeMonthKey, todayStr()), ...placementReasons(txns, homeMonthKey, householdAttr, planSkip, d=>formatShortDate(d)||d, t=>fullCost(householdAttr(t), t, txns))]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                 <div role="img" aria-label={`Spent ${sym}${fmt(homeMonthSpend)} of ${sym}${fmt(homeMonthBudget)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6,margin:"12px 0 4px" }}>
                   <div style={{ height:"100%",width:pct(homeMonthSpend),background:fill,borderRadius:6 }}/>
                   {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}
@@ -11270,7 +11290,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
         const hiddenCount = buildNeedsYou({ commitments:futureMoneyPlanned?.committedSpending||[], today:todayStr(), owedPeople, repaymentProblems, archived:[], max:50 }).filter(i=>needsArchived.includes(i.signature)).length;
         const newBills = smsInbox.billItems||[];
         if(items.length===0 && hiddenCount===0 && newBills.length===0) return null;
-        const open = it => { if(it.kind==="bill"){ setTab("bills"); return; } const pp = getPerson(it.personId); if(pp){ setSelectedPerson(pp); setTab("people"); } };
+        const open = it => { if(it.sourceType==="expectedBalance"){ recordBalance(it.sourceId); return; } if(it.kind==="bill"){ setTab("bills"); return; } const pp = getPerson(it.personId); if(pp){ setSelectedPerson(pp); setTab("people"); } };
         return (
           <div key="needsYou" data-testid="home-needs-you" style={{ display:"flex",flexDirection:"column",gap:8 }}>
             <div style={{ color:T.sub,fontSize:11,fontWeight:700,letterSpacing:1,textTransform:"uppercase",padding:"0 4px" }}>Needs you · {items.length+newBills.length}</div>
@@ -14524,6 +14544,9 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           if (p) setViewingPolicy(p);
           return;
         }
+        case "expectedBalance":
+          recordBalance(c.sourceId);
+          return;
         case "debt": {
           const loan = loans.find(x=>String(x.id)===String(c.sourceId));
           if (loan) setEditingLoan(loan);
@@ -16885,7 +16908,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
     const householdCommitments = mandatoryCommitments.filter(isHouseholdScopedCommitment);
     const liveActiveMandatory = householdCommitments.filter(c=>!(c.skippedMonths||[]).includes(viewMonth));
     // A spread payment already counted in this month (domain/budget/spread.js) is money that is no longer free: it comes off the pool like a commitment.
-    const liveDiscretionaryPool = getDiscretionaryPool(liveMonthly, getMandatoryCommitmentsTotal(liveActiveMandatory) + spreadMonthShare(budgetSpreads, viewMonth) + placementMonthShare(txns, viewMonth, t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns }), new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4)))));
+    const liveDiscretionaryPool = getDiscretionaryPool(liveMonthly, getMandatoryCommitmentsTotal(liveActiveMandatory) + spreadMonthShare(budgetSpreads, viewMonth) + placementMonthShare(txns, viewMonth, t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns }), new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4))), t=>fullCost(getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns }), t, txns)));
     const liveDiscretionaryAllocated = getDiscretionaryAllocatedTotal([
       ...people.map(p=>getPersonPlanningAllocation(p, viewMonth)),
       ...groups.map(g=>getGroupPlanningAllocation(g, viewMonth)),
@@ -16961,7 +16984,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
           const dashMonthly = dashBudget.effective;
           const dashHouseholdAttr = t=>getHouseholdAttributedTotal({ periodTransactions:[t], allTransactions:txns });
           const dashPlanSkip = new Set(budgetSpreads.map(sp=>String(sp.key||"")).filter(k=>k.startsWith("txn:")).map(k=>k.slice(4)));
-          const dashSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: txns.filter(t=>t.date&&t.date.startsWith(viewMonth)), allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr()) + placementAdjustment(txns, viewMonth, dashHouseholdAttr, dashPlanSkip));
+          const dashSpend = Math.max(0, getHouseholdAttributedTotal({ periodTransactions: txns.filter(t=>t.date&&t.date.startsWith(viewMonth)), allTransactions: txns }) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr()) + placementAdjustment(txns, viewMonth, dashHouseholdAttr, dashPlanSkip, t=>fullCost(dashHouseholdAttr(t), t, txns)));
           const dashRemaining = getBudgetVariance(dashSpend, dashMonthly).variance;
           const dashBudgetLeft = getBudgetLeft({ budget:dashMonthly, spent:dashSpend, today:new Date(), monthKey:viewMonth });
           const dashLeftDays = dashBudgetLeft.daysLeft;
@@ -17044,7 +17067,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       <div style={{ color:T.sub,fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:1 }}>Spent · {monthName}</div>
                       <div style={{ ...MONEY.hero,color:T.text,margin:"4px 0 2px",fontVariantNumeric:"tabular-nums" }}>{sym}{fmt(dashSpend)}</div>
                       <div style={{ color:dashRemaining>=0?T.sub:T.danger,fontSize:14,fontWeight:600,marginBottom:10 }}>of {sym}{fmt(dashMonthly)} · {dashRemaining>=0?`${sym}${fmt(dashRemaining)} left`:`${sym}${fmt(Math.abs(dashRemaining))} over`} · {dashLeftDays} day{dashLeftDays===1?"":"s"}</div>
-                      <div style={{ marginBottom:10 }}><SpreadReasons month={monthName} reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr()), ...placementReasons(txns, viewMonth, dashHouseholdAttr, dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
+                      <div style={{ marginBottom:10 }}><SpreadReasons month={monthName} reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr()), ...placementReasons(txns, viewMonth, dashHouseholdAttr, dashPlanSkip, d=>formatShortDate(d)||d, t=>fullCost(dashHouseholdAttr(t), t, txns))]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/></div>
                       <div role="img" aria-label={`Spent ${sym}${fmt(dashSpend)} of ${sym}${fmt(dashMonthly)}${expected!=null?`. Expected by today ${sym}${fmt(expected)}.`:""}`} style={{ position:"relative",height:12,background:T.border,borderRadius:6 }}>
                         <div style={{ height:"100%",width:pct(dashSpend),background:fill,borderRadius:6 }}/>
                         {expected!=null&&<div style={{ position:"absolute",top:-3,bottom:-3,left:pct(expected),width:2,marginLeft:-1,background:T.warn,borderRadius:1 }}/>}
@@ -17166,7 +17189,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                   const personMonthBudget = getPersonPlanningAllocation(p, viewMonth);
                   // Spread payments: this person's fraction of each (their part of the entry it was made from) is counted in the months it covers.
                   const personSpreadWeight = sp => spreadSourceWeight(sp, { txns, bills, attributed:t=>getPersonAttributedAmount(t,p.id) });
-                  const personMonthSpend = Math.max(0, monthTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+getPersonAttributedAmount(t,p.id),0) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr(), personSpreadWeight) + placementAdjustment(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip));
+                  const personMonthSpend = Math.max(0, monthTxns.filter(t=>t.type==="expense").reduce((s,t)=>s+getPersonAttributedAmount(t,p.id),0) + spreadBudgetAdjustment(budgetSpreads, viewMonth, todayStr(), personSpreadWeight) + placementAdjustment(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip, t=>fullCost(getPersonAttributedAmount(t,p.id), t, txns)));
                   const personPct = personMonthBudget>0 ? Math.min(100,Math.round(personMonthSpend/personMonthBudget*100)) : 0;
                   const personIsOver = personMonthSpend > personMonthBudget && personMonthBudget > 0;
                   const personDraftInvalid = p.id in personBudgetDrafts
@@ -17194,7 +17217,7 @@ function AppContent({ onLock, suppressMainApp, onCloudSetupComplete, appPin, set
                       {personDraftInvalid&&(
                         <div style={{ color:T.warn,fontSize:10.5,fontWeight:700,marginTop:4,textAlign:"right" }}>Limits now add up to {sym}{fmt(personDraftInvalid.overBy)} more than what is left. Saved anyway: limits are a guide.</div>
                       )}
-                      <SpreadReasons month={new Date(`${viewMonth}-01T00:00:00`).toLocaleString("en-IN",{month:"long"})} reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight), ...placementReasons(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip, d=>formatShortDate(d)||d)]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
+                      <SpreadReasons month={new Date(`${viewMonth}-01T00:00:00`).toLocaleString("en-IN",{month:"long"})} reasons={[...spreadReasons(budgetSpreads, viewMonth, todayStr(), personSpreadWeight), ...placementReasons(txns.filter(t=>t.type==="expense"), viewMonth, t=>getPersonAttributedAmount(t,p.id), dashPlanSkip, d=>formatShortDate(d)||d, t=>fullCost(getPersonAttributedAmount(t,p.id), t, txns))]} T={T} sym={sym} fmt={fmt} shortDate={formatShortDate}/>
                       {personMonthBudget>0&&(
                         <div style={{ color:personIsOver?T.danger:T.sub,fontSize:10.5,marginTop:2 }}>{sym}{fmt(personMonthSpend)} spent · {personIsOver?`${sym}${fmt(personMonthSpend-personMonthBudget)} over`:`${sym}${fmt(personMonthBudget-personMonthSpend)} left`}</div>
                       )}
